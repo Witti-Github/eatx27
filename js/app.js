@@ -524,10 +524,11 @@ function renderOnline() {
     if (onlineStatus === "searching") return renderOnlineSearching();
     return renderOnlineLineupPicker();
   }
+  const opponentLabel = onlineMatch.opponentName || "Gegner";
   if (onlineMatch.matchSummary) return renderOnlineSummary();
-  if (!onlineMatch.opponentLineup) return renderOnlineWaiting("Verbinde mit Gegner…");
+  if (!onlineMatch.opponentLineup) return renderOnlineWaiting(`Verbinde mit ${opponentLabel}…`);
   if (onlineMatch.currentRound) return renderOnlineRound();
-  return renderOnlineWaiting("Verbinde mit Gegner…");
+  return renderOnlineWaiting(`Verbinde mit ${opponentLabel}…`);
 }
 
 function renderOnlineLineupPicker() {
@@ -606,12 +607,13 @@ function renderOnlineVs(r) {
 function renderOnlineRound() {
   const r = onlineMatch.currentRound;
   const roundIndex = onlineMatch.roundIndex;
+  const opponentLabel = onlineMatch.opponentName || "Gegner";
 
   if (r.stage === "select-stat" || r.stage === "waiting-stat") {
     const card = resolveLineupCard(state, r.cardId);
     return `
       <section class="card-panel">
-        <h2>Online-Spiel</h2>
+        <h2>Online-Spiel gegen ${opponentLabel}</h2>
         <p class="muted">Runde ${roundIndex + 1} von 3</p>
         <div class="duel-selected-card">
           ${renderCardTile(card, {})}
@@ -643,6 +645,7 @@ function renderOnlineRound() {
   if (r.stage === "my-decision") {
     return `
       <section class="card-panel result-win">
+        <p class="muted small">Gegen ${opponentLabel}</p>
         <h3>Runde ${roundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
         ${renderOnlineVs(r)}
         <p class="muted">Du hast die Runde gewonnen. Was möchtest du tun?</p>
@@ -661,6 +664,7 @@ function renderOnlineRound() {
   if (r.stage === "opponent-decision") {
     return `
       <section class="card-panel result-loss">
+        <p class="muted small">Gegen ${opponentLabel}</p>
         <h3>Runde ${roundIndex + 1} verloren &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
         ${renderOnlineVs(r)}
         <p class="muted">Der Gegner entscheidet, ob getauscht wird…</p>
@@ -674,6 +678,7 @@ function renderOnlineRound() {
   const isLastRound = roundIndex === 2;
   return `
     <section class="card-panel match-result ${resultClass}">
+      <p class="muted small">Gegen ${opponentLabel}</p>
       <h3>${resultLabel} &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
       ${renderOnlineVs(r)}
       ${renderOnlineSwapOutcomeText(r)}
@@ -705,6 +710,7 @@ function renderOnlineSummary() {
   const resultClass = s.matchResult === "win" ? "result-win" : s.matchResult === "draw" ? "result-draw" : "result-loss";
   return `
     <section class="card-panel match-result ${resultClass}">
+      <p class="muted small">Gegen ${onlineMatch.opponentName || "Gegner"}</p>
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
       ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}

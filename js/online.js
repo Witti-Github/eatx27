@@ -60,13 +60,13 @@ function onlineSearchForMatch(lineupCardIds, onUpdate) {
       channel.send({
         type: "broadcast",
         event: "accept",
-        payload: { to: payload.from, from: accountId, matchId: payload.matchId },
+        payload: { to: payload.from, from: accountId, matchId: payload.matchId, fromName: getAccountName() },
       });
-      beginMatch(payload.matchId, payload.from, lineupCardIds);
+      beginMatch(payload.matchId, payload.from, lineupCardIds, payload.fromName);
     })
     .on("broadcast", { event: "accept" }, ({ payload }) => {
       if (payload.to !== accountId || onlineMatch) return;
-      beginMatch(payload.matchId, payload.from, lineupCardIds);
+      beginMatch(payload.matchId, payload.from, lineupCardIds, payload.fromName);
     })
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -86,13 +86,17 @@ function tryProposeMatch(channel, lineupCardIds) {
   const targetId = otherIds.sort()[0];
   const matchId = `${accountId}_${targetId}_${Date.now()}`;
   proposedTo = targetId;
-  channel.send({ type: "broadcast", event: "invite", payload: { to: targetId, from: accountId, matchId } });
+  channel.send({
+    type: "broadcast",
+    event: "invite",
+    payload: { to: targetId, from: accountId, matchId, fromName: getAccountName() },
+  });
   proposeTimer = setTimeout(() => {
     proposedTo = null; // keine Antwort -> beim naechsten Versuch neu vorschlagen
   }, 4000);
 }
 
-function beginMatch(matchId, opponentId, myLineup) {
+function beginMatch(matchId, opponentId, myLineup, opponentName) {
   clearTimeout(proposeTimer);
   clearInterval(searchRetryInterval);
   proposedTo = null;
@@ -110,10 +114,10 @@ function beginMatch(matchId, opponentId, myLineup) {
   onlineMatch = {
     matchId,
     opponentId,
+    opponentName: opponentName || null,
     myLineup,
     opponentLineup: null,
     chooserSchedule: amHost ? [Math.random() < 0.5, Math.random() < 0.5, Math.random() < 0.5] : null,
-    lineupAcked: false,
     roundIndex: 0,
     completedRounds: [],
     currentRound: null,
@@ -129,22 +133,29 @@ function beginMatch(matchId, opponentId, myLineup) {
   };
   onlineEmitUpdate();
 
-  const channel = supabaseClient.channel(`match-${matchId}`);
+  // Aufstellung wird ueber PRESENCE ausgetauscht statt ueber Broadcast: eine
+  // Broadcast-Nachricht, die ankommt bevor die Gegenseite ihren Channel fertig
+  // abonniert hat, geht spurlos verloren (kein Replay) - genau das fuehrte zu
+  // dauerhaft haengendem "Verbinde mit Gegner…" auf einer Seite. Presence loest
+  // das zuverlaessig: Supabase synct bei JEDEM Beitritt automatisch den
+  // vollstaendigen aktuellen Zustand aller Teilnehmenden nach, unabhaengig
+  // davon, wer zuerst da war.
+  const channel = supabaseClient.channel(`match-${matchId}`, {
+    config: { presence: { key: accountId } },
+  });
   matchChannel = channel;
 
   channel
-    .on("broadcast", { event: "lineup" }, ({ payload }) => {
-      if (payload.from === accountId || !onlineMatch) return;
-      onlineMatch.opponentLineup = payload.cards;
-      if (payload.chooserSchedule && !onlineMatch.chooserSchedule) {
-        onlineMatch.chooserSchedule = payload.chooserSchedule;
+    .on("presence", { event: "sync" }, () => {
+      if (!onlineMatch || onlineMatch.opponentLineup) return;
+      const presenceState = channel.presenceState();
+      const entries = presenceState[opponentId];
+      if (!entries || !entries[0]) return;
+      onlineMatch.opponentLineup = entries[0].cards;
+      if (entries[0].chooserSchedule && !onlineMatch.chooserSchedule) {
+        onlineMatch.chooserSchedule = entries[0].chooserSchedule;
       }
-      channel.send({ type: "broadcast", event: "lineup-ack", payload: { from: accountId } });
       maybeStartOnlineRounds();
-    })
-    .on("broadcast", { event: "lineup-ack" }, ({ payload }) => {
-      if (payload.from === accountId || !onlineMatch) return;
-      onlineMatch.lineupAcked = true;
     })
     .on("broadcast", { event: "statPick" }, ({ payload }) => {
       if (!onlineMatch || payload.from === accountId) return;
@@ -164,33 +175,10 @@ function beginMatch(matchId, opponentId, myLineup) {
     })
     .subscribe((status) => {
       if (status === "SUBSCRIBED" && onlineMatch) {
-        sendLineupUntilAcked(channel, myLineup);
+        const cards = myLineup.map((id) => resolveLineupCard(state, id));
+        channel.track({ cards, chooserSchedule: onlineMatch.chooserSchedule });
       }
     });
-}
-
-// Beide Seiten subscriben leicht zeitversetzt (Invite/Accept-Handshake dauert
-// unterschiedlich lang) - Broadcasts gehen an niemanden verloren, der noch
-// nicht abonniert hat. Deshalb die eigene Aufstellung wiederholt senden, bis
-// die Gegnerseite explizit bestaetigt hat, dass sie angekommen ist
-// ("lineup-ack"). Wichtig: "ich habe die Aufstellung der Gegenseite erhalten"
-// ist KEIN Beweis dafuer, dass die Gegenseite meine erhalten hat - das sind
-// zwei unabhaengige Uebertragungen. Ohne den expliziten Ack konnte eine Seite
-// ihr Senden vorzeitig einstellen, waehrend die andere Seite nie etwas erhielt
-// und ewig wartete. Es werden die AUFGELOESTEN kartenaehnlichen Objekte
-// verschickt (nicht nur IDs), weil ein Joker-Eintrag nur im jeweils eigenen
-// lokalen Speicherstand existiert - die Gegenseite kann ihn sonst gar nicht
-// nachschlagen.
-function sendLineupUntilAcked(channel, myLineup) {
-  const matchId = onlineMatch.matchId;
-  const cards = myLineup.map((id) => resolveLineupCard(state, id));
-  const chooserSchedule = onlineMatch.chooserSchedule;
-  const resend = () => {
-    if (!onlineMatch || onlineMatch.matchId !== matchId || onlineMatch.lineupAcked) return;
-    channel.send({ type: "broadcast", event: "lineup", payload: { from: accountId, cards, chooserSchedule } });
-    setTimeout(resend, 600);
-  };
-  resend();
 }
 
 function maybeStartOnlineRounds() {
