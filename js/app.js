@@ -201,20 +201,21 @@ function renderPackRevealStage() {
   )}">
       <div class="pack-stage-icon">\u{1F4E6}</div>
       <div class="badge-row">
-        <div class="badge-slot">${showNation ? renderRevealBadge("🏳️", card.nationFlag, card.nationName) : ""}</div>
-        <div class="badge-slot">${showClub ? renderRevealBadge("\u{1F6E1}️", "", card.club) : ""}</div>
-        <div class="badge-slot">${showLeague ? renderRevealBadge("\u{1F3C6}", "", card.league) : ""}</div>
+        <div class="badge-slot">${showNation ? renderRevealBadge({ image: nationFlagImageFor(card.nationName), emoji: card.nationFlag, label: card.nationName }) : ""}</div>
+        <div class="badge-slot">${showClub ? renderRevealBadge({ image: clubLogoFor(card.club), emoji: "\u{1F6E1}️", label: card.club }) : ""}</div>
+        <div class="badge-slot">${showLeague ? renderRevealBadge({ image: null, emoji: "\u{1F3C6}", label: card.league }) : ""}</div>
       </div>
       ${showCard ? renderCardRevealOverlay(card) : '<p class="muted small skip-hint">Zum Überspringen klicken</p>'}
     </div>
   `;
 }
 
-function renderRevealBadge(icon, emoji, label) {
+function renderRevealBadge({ image, emoji, label }) {
+  const visual = image ? `<img class="badge-image" src="${image}" alt="${escapeHtml(label)}" />` : emoji;
   return `
     <div class="badge">
-      <div class="badge-emoji">${emoji || icon}</div>
-      <div class="badge-label">${label}</div>
+      <div class="badge-emoji">${visual}</div>
+      <div class="badge-label">${escapeHtml(label)}</div>
     </div>
   `;
 }

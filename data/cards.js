@@ -11,8 +11,11 @@
 //      (kann aber ueberschrieben werden, falls die Karte z.B. ein Sonder-Rating hat).
 //   4. Seltenheit (rarity) wird automatisch aus dem OVR abgeleitet, siehe
 //      RARITY_TIERS weiter unten.
-//   5. nationName/league werden in der Pack-Opening-Animation angezeigt
-//      (Nationalitaet, Liga, Verein werden dort nacheinander enthuellt).
+//   5. nationName/league/club werden in der Pack-Opening-Animation angezeigt
+//      (Nationalitaet, Liga, Verein werden dort nacheinander enthuellt). Ein
+//      neuer Verein oder ein neues Land braucht einen Eintrag in CLUB_LOGOS
+//      bzw. NATION_FLAG_IMAGES weiter unten, sonst wird nur ein Emoji-Platzhalter
+//      gezeigt.
 // ============================================================================
 
 const RARITY_TIERS = [
@@ -24,6 +27,27 @@ const RARITY_TIERS = [
 
 function getRarityForOvr(ovr) {
   return RARITY_TIERS.find((t) => ovr >= t.min && ovr <= t.max) || RARITY_TIERS[0];
+}
+
+// Echte Logos/Flaggen fuer die Pack-Reveal-Animation (gemappt ueber die
+// vorhandenen club/nationName-Textfelder der Karten, keine neuen Felder noetig).
+const CLUB_LOGOS = {
+  "SC Paderborn 07": "images/clubs/sc-paderborn-07.png",
+  "VfB Stuttgart": "images/clubs/vfb-stuttgart.png",
+  "FC Bayern München": "images/clubs/fc-bayern-muenchen.png",
+};
+
+const NATION_FLAG_IMAGES = {
+  Deutschland: "images/flags/de.png",
+  Frankreich: "images/flags/fr.png",
+};
+
+function clubLogoFor(club) {
+  return CLUB_LOGOS[club] || null;
+}
+
+function nationFlagImageFor(nationName) {
+  return NATION_FLAG_IMAGES[nationName] || null;
 }
 
 // Rohdaten der Karten. "stats" entspricht den 6 Werten auf der Kartengrafik

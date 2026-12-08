@@ -284,6 +284,12 @@ h2 {
   font-size: 42px;
   filter: drop-shadow(0 0 14px var(--gold));
 }
+.badge-image {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px var(--gold));
+}
 .badge-label {
   font-size: 11px;
   color: var(--text-muted);
@@ -340,6 +346,7 @@ h2 {
   border-radius: 50%;
   background: var(--rarity-color, var(--gold));
   animation: cardBurst 0.9s ease-out forwards;
+  pointer-events: none; /* rein dekorativ - darf nie Klicks auf den "Super!"-Button darunter abfangen */
 }
 
 @keyframes cardBurst {
