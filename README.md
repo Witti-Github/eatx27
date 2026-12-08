@@ -27,29 +27,46 @@ Dann im Browser öffnen: http://localhost:5173
   - Höhere Seltenheit = kleineres Ziehungsgewicht beim Pack-Opening = seltener.
 - **Start**: Sammlung ist komplett leer, 300 Münzen Startgeld – reicht exakt
   für 3 Packs (= 3 Karten), um ins Spiel zu kommen.
-- **Packs**: Ein Standardpack kostet 100 Münzen und enthält genau **eine**
-  Karte, gezogen nach festen Wahrscheinlichkeiten: Bronze 74 %, Silber 15 %,
-  Gold 8 %, Elite 3 %. Das Öffnen läuft als mehrstufige Reveal-Animation ab:
-  Pack pulsiert/schüttelt → Nationalität (Flagge) → Liga → Verein → große
-  Karten-Enthüllung mit rarität-farbigem Glow. Während der Animation einmal
-  irgendwo klicken überspringt direkt zur fertigen Karte.
-- **Liga-Spiel** (ersetzt den früheren 1-Karte-Duell-Modus): Ein Spiel besteht
-  immer aus **3 Runden**:
+- **Packs**: Vier Pack-Stufen, je teurer desto bessere Ziehungswahrscheinlichkeiten.
+  Jedes Pack enthält genau **eine** Karte:
+  | Pack | Kosten | Elite | Gold | Silber | Bronze |
+  | --- | --- | --- | --- | --- | --- |
+  | Bronzepack | 100 | 3 % | 8 % | 15 % | 74 % |
+  | Silberpack | 200 | 3 % | 8 % | 25 % | 64 % |
+  | Goldpack | 300 | 3 % | 16 % | 25 % | 56 % |
+  | Elitepack | 400 | 5 % | 20 % | 30 % | 45 % |
+
+  Das Öffnen läuft als mehrstufige Reveal-Animation ab: Pack pulsiert/schüttelt
+  → Nationalität (Flagge) → Liga → Verein → große Karten-Enthüllung mit
+  rarität-farbigem Glow. Während der Animation einmal irgendwo klicken
+  überspringt direkt zur fertigen Karte.
+- **Joker**: Jedes 10. geöffnete Pack (egal welcher Stufe) bringt statt einer
+  Katalogkarte einen Joker – es gibt einen pro Kategorie (TMX/FRK/KHF/KAF/APR/
+  INS). Ein Joker hat in seiner Kategorie IMMER eine feste Wertung je nach
+  Stufe (Elite 100, Gold 90, Silber 80, Bronze 70) und in allen anderen
+  Kategorien 0. Joker zählen einzeln in der Sammlung, aber nicht zur
+  Mindestsammlungsgröße und können nicht verkauft werden. Wird ein Joker in
+  einer Quartett-Runde eingesetzt und es kommt zum Tausch, wechselt er NIE den
+  Besitzer – er sinkt statt dessen automatisch eine Stufe ab (bis Bronze, dann
+  bleibt er auf Bronze); die Gegenseite bekommt dafür nichts.
+- **Quartett-Duell**: Ein Spiel besteht immer aus **3 Runden**:
   1. Vor dem Spiel eine 3er-Aufstellung aus der Sammlung wählen (3 verschiedene
      Karten, Auswahlreihenfolge = Rundenreihenfolge).
-  2. Jede Runde: eigene Karte ist gesetzt, eine Kategorie wählen
-     (TMX/FRK/KHF/KAF/APR/INS) – die Gegnerkarte (eine echte, zufällig aus dem
-     gesamten Katalog gezogene Karte) ist bis dahin verdeckt.
-  3. Höherer Wert gewinnt die Runde (+35 Münzen für dich bei Rundensieg). Der
-     **Rundensieger** entscheidet: **Tausch** (beide Karten wechseln den
-     Besitzer) oder **Behalten** (nichts passiert). Verliert der Spieler die
-     Runde, entscheidet die CPU automatisch (sie tauscht nur, wenn deine Karte
-     besser ist als ihre eigene) – Tausch ist also für die Sammlungsgröße immer
-     neutral, nur welche Karten du hast ändert sich.
-  4. Gewinnst du mehr Runden als die CPU (z.B. 2:1), **steigst du eine Liga
-     auf** (Kreisliga C → Kreisliga A → Bezirksliga → Landesliga →
-     Verbandsliga → Champions-Liga). Höhere Liga = stärkere/seltenere
-     Gegnerkarten.
+  2. Jede Runde wird zufällig entschieden, wer die Kategorie
+     (TMX/FRK/KHF/KAF/APR/INS) wählen darf – mal du, mal die CPU (die die
+     Kategorie wählt, in der ihre eigene Karte am stärksten ist). Die
+     Gegnerkarte ist bis zur Auflösung verdeckt.
+  3. Höherer Wert gewinnt die Runde. Der **Rundensieger** entscheidet: **Tausch**
+     (beide Karten wechseln den Besitzer) oder **Behalten** (nichts passiert).
+     Verliert der Spieler die Runde, entscheidet die CPU automatisch (sie
+     tauscht nur, wenn deine Karte besser ist als ihre eigene) – Tausch ist
+     also für die Sammlungsgröße immer neutral, nur welche Karten du hast
+     ändert sich.
+  4. Gewinnst du das Spiel (mehr Runden als die CPU, z.B. 2:1), gibt es
+     einmalig **+35 Münzen**. Bei Unentschieden oder Niederlage keine Münzen.
+  5. Es gibt keine Ligen/Ränge: Die Gegnerkarte wird im Einzelspieler-Modus
+     nach dem Durchschnitts-OVR deiner eigenen Sammlung gewichtet gezogen –
+     je bessere Karten du besitzt, desto stärkere/seltenere Gegner bekommst du.
 - **Verkaufen**: Karten können in Bundles von 1/3/5/10 gleichen Karten verkauft
   werden – je mehr auf einmal, desto besser der Preis pro Karte. Die Sammlung
   darf dabei nie unter 3 Karten (gesamt) fallen.
@@ -68,18 +85,21 @@ Dann im Browser öffnen: http://localhost:5173
 ## Online-Modus
 
 Im Tab "Online" kannst du echte Partien gegen andere Spieler spielen statt
-gegen die CPU – ebenfalls im Liga-System, mit Gegnern aus deiner eigenen Liga.
-Technisch läuft das über [Supabase](https://supabase.com) Realtime
-(Presence + Broadcast), ohne eigenes Backend und ohne Datenbank-Tabellen:
+gegen die CPU – unabhängig von der eigenen Kartensammlung, jede und jeder
+online kann gematcht werden. Technisch läuft das über
+[Supabase](https://supabase.com) Realtime (Presence + Broadcast), ohne eigenes
+Backend und ohne Datenbank-Tabellen:
 
-- Beim Klick auf "Gegner suchen" tritt man einem Presence-Channel für die
-  eigene Liga bei (`lobby-league-<index>`). Sind zwei Spieler gleichzeitig dort,
-  werden sie automatisch gematcht.
+- Beim Klick auf "Gegner suchen" tritt man einem einzigen, gemeinsamen
+  Presence-Channel bei (`lobby-global`). Ist gleichzeitig noch jemand dort,
+  wird automatisch gematcht.
 - Das Spiel selbst läuft dann über Broadcast-Nachrichten auf einem privaten
-  Match-Channel: beide Seiten tauschen ihre 3er-Aufstellung aus, wählen
-  abwechselnd die Kategorie pro Runde und wenden Tausch/Behalten-Entscheidungen
-  symmetrisch auf ihre eigene Sammlung an – es gibt keinen Server, der
-  Spielstände verwaltet, jede Seite rechnet unabhängig mit denselben Regeln.
+  Match-Channel: beide Seiten tauschen ihre 3er-Aufstellung aus, pro Runde
+  wird (aus matchId + Rundennummer, bei beiden Seiten identisch berechnet)
+  zufällig bestimmt, wer die Kategorie wählen darf, und Tausch/Behalten-
+  Entscheidungen werden symmetrisch auf die eigene Sammlung angewendet – es
+  gibt keinen Server, der Spielstände verwaltet, jede Seite rechnet
+  unabhängig mit denselben Regeln.
 - Die Zugangsdaten stehen in `js/online-config.js` (Supabase-URL + öffentlicher
   "anon"/"publishable" Key – unbedenklich im Client-Code, dafür sind diese Keys
   gemacht).
@@ -90,15 +110,19 @@ Technisch läuft das über [Supabase](https://supabase.com) Realtime
 ## Konto & Rangliste
 
 Beim ersten Start fragt die App nach einem Spielernamen. Dieser Name ist das
-"Konto": der komplette Spielstand (Münzen, Sammlung, Liga, Statistiken) wird
+"Konto": der komplette Spielstand (Münzen, Sammlung, Statistiken) wird
 zusätzlich zum `localStorage` auch in einer Supabase-Tabelle (`players`)
-gespeichert und bei jeder Änderung automatisch synchronisiert.
+gespeichert und bei jeder Änderung automatisch synchronisiert – die Datenbank
+ist dabei die eigentliche Quelle der Wahrheit (existiert der Account dort
+nicht mehr, z.B. weil er gelöscht wurde, zeigt die App beim nächsten Start
+wieder das Namens-Gate statt eines alten lokalen Spielstands).
 
 - **Name erneut eingeben** (z.B. auf einem anderen Gerät/Browser, über
   "wechseln" oben rechts) lädt den zugehörigen Cloud-Spielstand und macht ihn
   zum aktuellen – so lässt sich mit demselben Namen von überall weiterspielen.
-- Ein **neuer** Name legt ein neues, eigenständiges Profil an.
-- Der Tab **"Rangliste"** zeigt alle Konten sortiert nach Liga-Rang.
+- Ein **neuer** Name legt ein neues, eigenständiges Profil mit frischem
+  Spielstand an (300 Münzen, keine Karten).
+- Der Tab **"Rangliste"** zeigt alle Konten sortiert nach Match-Siegen.
 - Kein Passwort-Schutz: Namen sind nicht durch ein Login gesichert, da es sich
   um ein Familienspiel ohne echtes Nutzerkonto-System handelt. Die Supabase-
   Tabelle `players` muss einmalig per SQL angelegt werden (siehe

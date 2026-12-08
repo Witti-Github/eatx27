@@ -5,13 +5,22 @@
 const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
 const DAILY_BONUS_AMOUNT = 50;
-const PACK_COST = 100;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
 const ROUND_WIN_REWARD = 35;
 const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
 
-// Feste Ziehungswahrscheinlichkeiten fuer Packs (muessen in Summe 1 ergeben).
-const PACK_RARITY_PROBABILITIES = { bronze: 0.74, silver: 0.15, gold: 0.08, elite: 0.03 };
+// Vier Pack-Stufen, je teurer desto bessere Ziehungswahrscheinlichkeiten
+// (muessen pro Pack in Summe 1 ergeben).
+const PACK_TIERS = [
+  { key: "bronze", label: "Bronzepack", cost: 100, probabilities: { elite: 0.03, gold: 0.08, silver: 0.15, bronze: 0.74 } },
+  { key: "silver", label: "Silberpack", cost: 200, probabilities: { elite: 0.03, gold: 0.08, silver: 0.25, bronze: 0.64 } },
+  { key: "gold", label: "Goldpack", cost: 300, probabilities: { elite: 0.03, gold: 0.16, silver: 0.25, bronze: 0.56 } },
+  { key: "elite", label: "Elitepack", cost: 400, probabilities: { elite: 0.05, gold: 0.2, silver: 0.3, bronze: 0.45 } },
+];
+
+function packTierByKey(key) {
+  return PACK_TIERS.find((p) => p.key === key) || PACK_TIERS[0];
+}
 
 // Verkaufspreise: mehr gleiche Karten auf einmal verkaufen bringt ueberproportional mehr.
 const SELL_BUNDLES = {
@@ -30,6 +39,7 @@ function createDefaultState() {
   return {
     coins: STARTING_COINS,
     ownedCards: {}, // Sammlung startet komplett leer
+    jokers: [], // Joker-Instanzen ({ id, category, tier }) - zaehlen nicht zur Mindestsammlungsgroesse
     leagueIndex: 0,
     lastDailyBonusDate: null,
     stats: {
@@ -58,6 +68,7 @@ function loadState() {
   try {
     const parsed = JSON.parse(raw);
     parsed.ownedCards = parsed.ownedCards || {};
+    parsed.jokers = parsed.jokers || [];
     parsed.leagueIndex = parsed.leagueIndex || 0;
     parsed.stats = { ...createDefaultState().stats, ...(parsed.stats || {}) };
     return parsed;

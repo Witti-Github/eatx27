@@ -219,6 +219,16 @@ h2 {
   text-align: center;
 }
 
+.pack-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.pack-stage-small {
+  min-height: 120px !important;
+}
+
 .pack-stage {
   position: relative;
   min-height: 400px;
@@ -407,6 +417,22 @@ h2 {
 .card-tile img {
   width: 100%;
   display: block;
+}
+.joker-tile-visual {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 42px;
+  background: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.08), transparent 70%);
+}
+.joker-tile-category {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--rarity-color, var(--gold));
 }
 .tile-badge {
   position: absolute;

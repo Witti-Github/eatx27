@@ -47,6 +47,8 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// Joker werden mit in die "stats"-Spalte gepackt (statt einer eigenen
+// Datenbank-Spalte), damit dafuer keine Schema-Aenderung noetig ist.
 function stateToPlayerRow(state, name) {
   return {
     id: accountId,
@@ -54,19 +56,21 @@ function stateToPlayerRow(state, name) {
     coins: state.coins,
     league_index: state.leagueIndex,
     owned_cards: state.ownedCards,
-    stats: state.stats,
+    stats: { ...state.stats, jokers: state.jokers },
     last_daily_bonus_date: state.lastDailyBonusDate,
     updated_at: new Date().toISOString(),
   };
 }
 
 function playerRowToState(row) {
+  const { jokers, ...rowStats } = row.stats || {};
   return {
     coins: row.coins,
     ownedCards: row.owned_cards || {},
+    jokers: jokers || [],
     leagueIndex: row.league_index || 0,
     lastDailyBonusDate: row.last_daily_bonus_date,
-    stats: { ...createDefaultState().stats, ...(row.stats || {}) },
+    stats: { ...createDefaultState().stats, ...rowStats },
   };
 }
 
@@ -111,12 +115,9 @@ async function claimAccountName(name) {
   return { state: null, isExisting: false };
 }
 
+// Es gibt keine Ligen mehr - Rangfolge ergibt sich direkt aus den Siegen.
 async function fetchLeaderboard() {
-  const { data, error } = await supabaseClient
-    .from("players")
-    .select("name, league_index, stats")
-    .order("league_index", { ascending: false })
-    .limit(50);
+  const { data, error } = await supabaseClient.from("players").select("name, stats").limit(200);
   if (error) throw error;
-  return data || [];
+  return (data || []).sort((a, b) => (b.stats?.matchWins || 0) - (a.stats?.matchWins || 0)).slice(0, 50);
 }

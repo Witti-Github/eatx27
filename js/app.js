@@ -12,14 +12,15 @@ const PACK_STAGE_DELAYS = { shake: 1200, flag: 1300, league: 1300, club: 1500 };
 let packStage = "idle"; // idle | shake | flag | league | club | card
 let packDrawResult = null; // { card, isNew }
 let packSequenceTimer = null;
+let openingPackKey = null; // welche Pack-Stufe aktuell geoeffnet wird
 
-// Quartett-Liga-Spiel-Flow (3 Runden pro Spiel)
+// Quartett-Spiel-Flow (3 Runden pro Spiel)
 let matchLineup = []; // 3 gewaehlte Karten-IDs fuer dieses Spiel
 let lineupSelection = []; // Zwischenauswahl beim Aufstellen (max. 3)
 let matchRoundIndex = 0;
 let completedRounds = []; // abgeschlossene Rundenobjekte
 let currentRound = null; // { cardId, stage, statKey?, opponentCard?, playerValue?, opponentValue?, winnerSide?, decision? }
-let matchSummary = null; // { playerWins, cpuWins, matchResult, rankedUp } nach 3 Runden
+let matchSummary = null; // { playerWins, cpuWins, matchResult } nach 3 Runden
 
 // Online-PvP-Flow (Supabase Realtime)
 let onlineLineupSelection = [];
@@ -81,7 +82,7 @@ function renderAccountGate() {
     <div class="account-gate">
       <section class="card-panel">
         <h2>Willkommen bei EA TX 27!</h2>
-        <p class="muted">Gib deinen Spielernamen ein – er erscheint auf der Liga-Rangliste und dein Spielstand wird damit gespeichert. Hast du schon einen Namen (z.B. von einem anderen Gerät), gib ihn einfach erneut ein, um deinen Spielstand zu laden.</p>
+        <p class="muted">Gib deinen Spielernamen ein – er erscheint auf der Rangliste und dein Spielstand wird damit gespeichert. Hast du schon einen Namen (z.B. von einem anderen Gerät), gib ihn einfach erneut ein, um deinen Spielstand zu laden.</p>
         <input type="text" id="account-name-input" class="text-input" placeholder="Dein Name" maxlength="20" />
         ${accountError ? `<p class="warning">${escapeHtml(accountError)}</p>` : ""}
         <button class="btn btn-primary" data-action="claim-account" ${accountBusy ? "disabled" : ""}>
@@ -136,11 +137,10 @@ function renderScreen() {
 function renderDashboard() {
   const canClaim = canClaimDailyBonus(state);
   const s = state.stats;
-  const league = currentLeague(state);
   return `
     <section class="card-panel">
       <h2>Willkommen zurück!</h2>
-      <p class="muted">Sammle Karten und spiele 3-Runden-Partien in der Liga: Gewinnst du mehr Runden als die CPU, steigst du auf. Der Gewinner jeder Runde entscheidet, ob er die Karte des Gegners gegen seine eigene tauscht.</p>
+      <p class="muted">Sammle Karten und spiele 3-Runden-Partien: Gewinnst du mehr Runden als die CPU, gibt es ${ROUND_WIN_REWARD} Münzen. Der Gewinner jeder Runde entscheidet, ob er die Karte des Gegners gegen seine eigene tauscht.</p>
       <button class="btn ${canClaim ? "btn-primary" : "btn-disabled"}" data-action="daily-bonus" ${
     canClaim ? "" : "disabled"
   }>
@@ -148,7 +148,6 @@ function renderDashboard() {
       </button>
     </section>
     <section class="stats-grid">
-      <div class="stat-box"><div class="stat-value">${league.name}</div><div class="stat-label">Aktuelle Liga</div></div>
       <div class="stat-box"><div class="stat-value">${s.packsOpened}</div><div class="stat-label">Packs geöffnet</div></div>
       <div class="stat-box"><div class="stat-value">${s.matchesPlayed}</div><div class="stat-label">Spiele</div></div>
       <div class="stat-box"><div class="stat-value">${s.matchWins}-${s.matchDraws}-${s.matchLosses}</div><div class="stat-label">Spiele S-U-N</div></div>
@@ -161,39 +160,63 @@ function renderDashboard() {
 
 // ------------------------------------------------------------------- PACKS
 function renderPacks() {
-  const canAfford = state.coins >= PACK_COST;
+  if (packStage !== "idle") {
+    return `
+      <section class="card-panel pack-panel">
+        <h2>${packTierByKey(openingPackKey).label}</h2>
+        ${renderPackRevealStage()}
+      </section>
+    `;
+  }
   return `
-    <section class="card-panel pack-panel">
-      <h2>Standardpack</h2>
-      <p class="muted">${PACK_SIZE} Karte pro Pack &middot; Kosten: ${PACK_COST} \u{1FA99}</p>
-      ${packStage === "idle" ? renderPackIdle(canAfford) : renderPackRevealStage()}
+    <section class="pack-tier-grid">
+      ${PACK_TIERS.map(renderPackTierCard).join("")}
     </section>
-    ${packStage === "idle" && lastPackResult ? renderPackResult() : ""}
+    ${lastPackResult ? renderPackResult() : ""}
   `;
 }
 
-function renderPackIdle(canAfford) {
+function renderPackTierCard(tier) {
+  const canAfford = state.coins >= tier.cost;
+  const odds = RARITY_TIERS.map((r) => `${rarityLabel(r.key)} ${Math.round(tier.probabilities[r.key] * 100)}%`).join(" · ");
   return `
-    <div class="pack-stage">
-      <div class="pack-stage-icon">\u{1F4E6}</div>
-    </div>
-    <button class="btn ${canAfford ? "btn-primary" : "btn-disabled"}" data-action="open-pack" ${
+    <div class="card-panel pack-panel" style="--rarity-color:${rarityColor(tier.key)}">
+      <h2>${tier.label}</h2>
+      <p class="muted">${PACK_SIZE} Karte pro Pack &middot; Kosten: ${tier.cost} \u{1FA99}</p>
+      <p class="muted small">${odds}</p>
+      <div class="pack-stage pack-stage-small">
+        <div class="pack-stage-icon">\u{1F4E6}</div>
+      </div>
+      <button class="btn ${canAfford ? "btn-primary" : "btn-disabled"}" data-action="open-pack" data-pack="${tier.key}" ${
     canAfford ? "" : "disabled"
   }>
-      Pack öffnen
-    </button>
-    ${!canAfford ? '<p class="muted small">Nicht genug Münzen – gewinne Ligaspiele oder verkaufe Karten aus der Sammlung.</p>' : ""}
+        ${tier.label} öffnen
+      </button>
+      ${!canAfford ? '<p class="muted small">Nicht genug Münzen – gewinne Quartett-Spiele oder verkaufe Karten aus der Sammlung.</p>' : ""}
+    </div>
   `;
 }
 
 // Enthuellt in dieser Reihenfolge: Nation (links) -> Liga (rechts) -> Verein (Mitte) -> Karte.
 function renderPackRevealStage() {
-  const { card } = packDrawResult;
+  const { card, isJoker } = packDrawResult;
+  const showCard = packStage === "card";
+
+  if (isJoker) {
+    return `
+      <div class="pack-stage ${packStage === "shake" ? "shaking" : ""}" data-action="skip-pack-animation" style="--rarity-color:${rarityColor(
+      card.rarity
+    )}">
+        <div class="pack-stage-icon">\u{1F4E6}</div>
+        ${showCard ? renderCardRevealOverlay(card) : '<p class="muted small skip-hint">Zum Überspringen klicken</p>'}
+      </div>
+    `;
+  }
+
   const stepIndex = PACK_REVEAL_ORDER.indexOf(packStage); // shake=0, flag=1, league=2, club=3, card=4
   const showNation = stepIndex >= 1;
   const showLeague = stepIndex >= 2;
   const showClub = stepIndex >= 3;
-  const showCard = packStage === "card";
 
   return `
     <div class="pack-stage ${packStage === "shake" ? "shaking" : ""}" data-action="skip-pack-animation" style="--rarity-color:${rarityColor(
@@ -246,28 +269,47 @@ function renderPackResult() {
 function renderCollection() {
   const ids = ownedUniqueCardIds(state).sort((a, b) => CARDS_BY_ID[b].ovr - CARDS_BY_ID[a].ovr);
   const total = totalCardCount(state);
-  if (ids.length === 0) {
+  if (ids.length === 0 && state.jokers.length === 0) {
     return `<section class="card-panel"><p class="muted">Noch keine Karten. Öffne ein Pack!</p></section>`;
   }
   return `
     <section>
-      <h2>Deine Sammlung (${total} Karten, ${ids.length} verschieden)</h2>
-      <p class="muted small">Du musst immer mindestens ${MIN_COLLECTION_SIZE} Karten behalten.</p>
-      <div class="card-grid">
-        ${ids
-          .map((id) => {
-            const count = state.ownedCards[id];
-            const card = CARDS_BY_ID[id];
-            return `
-              <div class="collection-item">
-                ${renderCardTile(card, { count })}
-                ${renderSellButtons(id, card, count, total)}
-              </div>
-            `;
-          })
-          .join("")}
-      </div>
+      ${
+        ids.length > 0
+          ? `
+        <h2>Deine Sammlung (${total} Karten, ${ids.length} verschieden)</h2>
+        <p class="muted small">Du musst immer mindestens ${MIN_COLLECTION_SIZE} Karten behalten.</p>
+        <div class="card-grid">
+          ${ids
+            .map((id) => {
+              const count = state.ownedCards[id];
+              const card = CARDS_BY_ID[id];
+              return `
+                <div class="collection-item">
+                  ${renderCardTile(card, { count })}
+                  ${renderSellButtons(id, card, count, total)}
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `
+          : ""
+      }
+      ${renderJokerSection()}
     </section>
+  `;
+}
+
+function renderJokerSection() {
+  if (state.jokers.length === 0) return "";
+  const sorted = [...state.jokers].sort((a, b) => JOKER_TIER_VALUE[b.tier] - JOKER_TIER_VALUE[a.tier]);
+  return `
+    <h2>Deine Joker (${state.jokers.length})</h2>
+    <p class="muted small">Joker zählen nicht zur Mindestsammlungsgröße. Jedes ${JOKER_PACK_INTERVAL}. Pack bringt einen.</p>
+    <div class="card-grid">
+      ${sorted.map((joker) => `<div class="collection-item">${renderCardTile(jokerToCardLike(joker), {})}</div>`).join("")}
+    </div>
   `;
 }
 
@@ -290,36 +332,35 @@ function renderSellButtons(cardId, card, count, total) {
 
 // ---------------------------------------------------------------- QUARTETT
 function renderQuartett() {
-  const league = currentLeague(state);
-  if (matchSummary) return renderMatchSummary(league);
-  if (matchLineup.length < 3) return renderLineupPicker(league);
-  if (currentRound.stage === "select-stat") return renderRoundStatPicker(league);
+  if (matchSummary) return renderMatchSummary();
+  if (matchLineup.length < 3) return renderLineupPicker();
+  if (currentRound.stage === "select-stat") return renderRoundStatPicker();
   if (currentRound.stage === "player-decision") return renderRoundDecision();
   return renderRoundResult();
 }
 
-function renderLineupPicker(league) {
-  const ids = ownedUniqueCardIds(state).sort((a, b) => CARDS_BY_ID[b].ovr - CARDS_BY_ID[a].ovr);
-  if (ids.length < 3) {
+function renderLineupPicker() {
+  const items = lineupCandidateItems(state);
+  if (items.length < 3) {
     return `
       <section class="card-panel">
-        <h2>Liga-Spiel &middot; ${league.name}</h2>
-        <p class="muted">Du brauchst mindestens 3 verschiedene Karten für eine Aufstellung. Öffne noch ein paar Packs!</p>
+        <h2>Quartett-Duell</h2>
+        <p class="muted">Du brauchst mindestens 3 verschiedene Karten (oder Joker) für eine Aufstellung. Öffne noch ein paar Packs!</p>
       </section>
     `;
   }
   return `
     <section class="card-panel">
-      <h2>Liga-Spiel &middot; ${league.name}</h2>
+      <h2>Quartett-Duell</h2>
       <p class="muted">Stelle deine 3er-Aufstellung zusammen (${lineupSelection.length}/3 gewählt). Die Reihenfolge der Auswahl ist die Reihenfolge der Runden.</p>
       <div class="card-grid">
-        ${ids
-          .map((id) => {
-            const pos = lineupSelection.indexOf(id);
+        ${items
+          .map((item) => {
+            const pos = lineupSelection.indexOf(item.id);
             const selected = pos !== -1;
             return `
-              <div class="lineup-pick ${selected ? "selected" : ""}" data-action="toggle-lineup-card" data-card="${id}">
-                ${renderCardTile(CARDS_BY_ID[id], { count: state.ownedCards[id] })}
+              <div class="lineup-pick ${selected ? "selected" : ""}" data-action="toggle-lineup-card" data-card="${item.id}">
+                ${renderCardTile(item, { count: item.isJoker ? undefined : state.ownedCards[item.id] })}
                 ${selected ? `<div class="lineup-pos">Runde ${pos + 1}</div>` : ""}
               </div>
             `;
@@ -335,11 +376,11 @@ function renderLineupPicker(league) {
   `;
 }
 
-function renderRoundStatPicker(league) {
-  const card = CARDS_BY_ID[currentRound.cardId];
+function renderRoundStatPicker() {
+  const card = resolveLineupCard(state, currentRound.cardId);
   return `
     <section class="card-panel">
-      <h2>Liga-Spiel &middot; ${league.name}</h2>
+      <h2>Quartett-Duell</h2>
       <p class="muted">Runde ${matchRoundIndex + 1} von 3</p>
       <div class="duel-selected-card">
         ${renderCardTile(card, {})}
@@ -362,7 +403,7 @@ function renderRoundStatPicker(league) {
 }
 
 function renderRoundVs(r) {
-  const playerCard = CARDS_BY_ID[r.cardId];
+  const playerCard = resolveLineupCard(state, r.cardId);
   return `
     <div class="duel-vs">
       <div class="duel-side">
@@ -382,9 +423,8 @@ function renderRoundDecision() {
   const r = currentRound;
   return `
     <section class="card-panel result-win">
-      <h3>Runde ${matchRoundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}</h3>
+      <h3>Runde ${matchRoundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
       ${renderRoundVs(r)}
-      <p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>
       <p class="muted">Du hast die Runde gewonnen. Was möchtest du tun?</p>
       <div class="decision-buttons">
         <button class="btn btn-primary" data-action="round-decision" data-decision="swap">
@@ -405,9 +445,8 @@ function renderRoundResult() {
   const isLastRound = matchRoundIndex === 2;
   return `
     <section class="card-panel match-result ${resultClass}">
-      <h3>${resultLabel} &middot; Kategorie ${STAT_LABELS[r.statKey]}</h3>
+      <h3>${resultLabel} &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
       ${renderRoundVs(r)}
-      ${r.winnerSide === "player" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
       ${renderSwapOutcomeText(r)}
       <button class="btn btn-primary" data-action="advance-round">${isLastRound ? "Spiel auswerten" : "Nächste Runde"}</button>
     </section>
@@ -417,14 +456,21 @@ function renderRoundResult() {
 function renderSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    return `<p class="warning">Tausch! ${CARDS_BY_ID[r.cardId].name} ist weg, du bekommst ${r.opponentCard.name} dafür.</p>`;
+    const myCard = resolveLineupCard(state, r.cardId);
+    if (myCard.isJoker) {
+      return `<p class="warning">Dein Joker (${STAT_LABELS[myCard.category]}) wurde eingesetzt und ist jetzt ${JOKER_TIER_LABEL[myCard.tier]} – er bleibt aber in deiner Sammlung.</p>`;
+    }
+    if (r.opponentCard.isJoker) {
+      return `<p class="warning">${myCard.name} ist weg – ein Joker wechselt nie den Besitzer, du bekommst also nichts dafür.</p>`;
+    }
+    return `<p class="warning">Tausch! ${myCard.name} ist weg, du bekommst ${r.opponentCard.name} dafür.</p>`;
   }
   return r.winnerSide === "player"
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
     : '<p class="muted">Die Gegnerin hat sich entschieden, keine Karte zu tauschen.</p>';
 }
 
-function renderMatchSummary(league) {
+function renderMatchSummary() {
   const s = matchSummary;
   const resultLabel = s.matchResult === "win" ? "Spiel gewonnen!" : s.matchResult === "draw" ? "Unentschieden" : "Spiel verloren";
   const resultClass = s.matchResult === "win" ? "result-win" : s.matchResult === "draw" ? "result-draw" : "result-loss";
@@ -432,12 +478,7 @@ function renderMatchSummary(league) {
     <section class="card-panel match-result ${resultClass}">
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
-      ${s.rankedUp ? `<p class="reward">Liga-Aufstieg! Du spielst jetzt in der ${league.name}.</p>` : ""}
-      ${
-        !s.rankedUp && s.matchResult === "win"
-          ? '<p class="muted">Du bist bereits in der höchsten Liga angekommen!</p>'
-          : ""
-      }
+      ${s.matchResult === "win" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
       <button class="btn btn-primary" data-action="new-match">Neues Spiel</button>
     </section>
   `;
@@ -456,28 +497,27 @@ function renderOnline() {
 }
 
 function renderOnlineLineupPicker() {
-  const league = currentLeague(state);
-  const ids = ownedUniqueCardIds(state).sort((a, b) => CARDS_BY_ID[b].ovr - CARDS_BY_ID[a].ovr);
-  if (ids.length < 3) {
+  const items = lineupCandidateItems(state);
+  if (items.length < 3) {
     return `
       <section class="card-panel">
-        <h2>Online-Modus &middot; ${league.name}</h2>
-        <p class="muted">Du brauchst mindestens 3 verschiedene Karten für eine Aufstellung. Öffne noch ein paar Packs!</p>
+        <h2>Online-Modus</h2>
+        <p class="muted">Du brauchst mindestens 3 verschiedene Karten (oder Joker) für eine Aufstellung. Öffne noch ein paar Packs!</p>
       </section>
     `;
   }
   return `
     <section class="card-panel">
-      <h2>Online-Modus &middot; ${league.name}</h2>
-      <p class="muted">Spiele live gegen einen echten Gegner in deiner Liga. Stelle deine 3er-Aufstellung zusammen (${onlineLineupSelection.length}/3 gewählt).</p>
+      <h2>Online-Modus</h2>
+      <p class="muted">Spiele live gegen einen echten Gegner. Stelle deine 3er-Aufstellung zusammen (${onlineLineupSelection.length}/3 gewählt).</p>
       <div class="card-grid">
-        ${ids
-          .map((id) => {
-            const pos = onlineLineupSelection.indexOf(id);
+        ${items
+          .map((item) => {
+            const pos = onlineLineupSelection.indexOf(item.id);
             const selected = pos !== -1;
             return `
-              <div class="lineup-pick ${selected ? "selected" : ""}" data-action="toggle-online-lineup-card" data-card="${id}">
-                ${renderCardTile(CARDS_BY_ID[id], { count: state.ownedCards[id] })}
+              <div class="lineup-pick ${selected ? "selected" : ""}" data-action="toggle-online-lineup-card" data-card="${item.id}">
+                ${renderCardTile(item, { count: item.isJoker ? undefined : state.ownedCards[item.id] })}
                 ${selected ? `<div class="lineup-pos">Runde ${pos + 1}</div>` : ""}
               </div>
             `;
@@ -497,7 +537,7 @@ function renderOnlineSearching() {
   return `
     <section class="card-panel">
       <h2>Suche Gegner…</h2>
-      <p class="muted">Du wirst automatisch mit einer Spielerin oder einem Spieler aus deiner Liga verbunden, sobald jemand online ist.</p>
+      <p class="muted">Du wirst automatisch mit einer Spielerin oder einem Spieler verbunden, sobald jemand online ist.</p>
       <button class="btn" data-action="cancel-online-search">Abbrechen</button>
     </section>
   `;
@@ -517,12 +557,12 @@ function renderOnlineVs(r) {
   return `
     <div class="duel-vs">
       <div class="duel-side">
-        ${renderCardTile(CARDS_BY_ID[r.cardId], {})}
+        ${renderCardTile(resolveLineupCard(state, r.cardId), {})}
         <div class="duel-value">${r.playerValue}</div>
       </div>
       <div class="duel-vs-label">VS</div>
       <div class="duel-side">
-        ${renderCardTile(CARDS_BY_ID[r.opponentCardId], {})}
+        ${renderCardTile(r.opponentCard, {})}
         <div class="duel-value">${r.opponentValue}</div>
       </div>
     </div>
@@ -534,7 +574,7 @@ function renderOnlineRound() {
   const roundIndex = onlineMatch.roundIndex;
 
   if (r.stage === "select-stat" || r.stage === "waiting-stat") {
-    const card = CARDS_BY_ID[r.cardId];
+    const card = resolveLineupCard(state, r.cardId);
     return `
       <section class="card-panel">
         <h2>Online-Spiel</h2>
@@ -568,9 +608,8 @@ function renderOnlineRound() {
   if (r.stage === "my-decision") {
     return `
       <section class="card-panel result-win">
-        <h3>Runde ${roundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}</h3>
+        <h3>Runde ${roundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
         ${renderOnlineVs(r)}
-        <p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>
         <p class="muted">Du hast die Runde gewonnen. Was möchtest du tun?</p>
         <div class="decision-buttons">
           <button class="btn btn-primary" data-action="online-decision" data-decision="swap">
@@ -587,7 +626,7 @@ function renderOnlineRound() {
   if (r.stage === "opponent-decision") {
     return `
       <section class="card-panel result-loss">
-        <h3>Runde ${roundIndex + 1} verloren &middot; Kategorie ${STAT_LABELS[r.statKey]}</h3>
+        <h3>Runde ${roundIndex + 1} verloren &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
         ${renderOnlineVs(r)}
         <p class="muted">Der Gegner entscheidet, ob getauscht wird…</p>
       </section>
@@ -600,9 +639,8 @@ function renderOnlineRound() {
   const isLastRound = roundIndex === 2;
   return `
     <section class="card-panel match-result ${resultClass}">
-      <h3>${resultLabel} &middot; Kategorie ${STAT_LABELS[r.statKey]}</h3>
+      <h3>${resultLabel} &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
       ${renderOnlineVs(r)}
-      ${r.winnerSide === "player" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
       ${renderOnlineSwapOutcomeText(r)}
       <button class="btn btn-primary" data-action="advance-online-round">${isLastRound ? "Spiel auswerten" : "Nächste Runde"}</button>
     </section>
@@ -612,7 +650,14 @@ function renderOnlineRound() {
 function renderOnlineSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    return `<p class="warning">Tausch! ${CARDS_BY_ID[r.cardId].name} ist weg, du bekommst ${CARDS_BY_ID[r.opponentCardId].name} dafür.</p>`;
+    const myCard = resolveLineupCard(state, r.cardId);
+    if (myCard.isJoker) {
+      return `<p class="warning">Dein Joker (${STAT_LABELS[myCard.category]}) wurde eingesetzt und ist jetzt ${JOKER_TIER_LABEL[myCard.tier]} – er bleibt aber in deiner Sammlung.</p>`;
+    }
+    if (r.opponentCard.isJoker) {
+      return `<p class="warning">${myCard.name} ist weg – ein Joker wechselt nie den Besitzer, du bekommst also nichts dafür.</p>`;
+    }
+    return `<p class="warning">Tausch! ${myCard.name} ist weg, du bekommst ${r.opponentCard.name} dafür.</p>`;
   }
   return r.winnerSide === "player"
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
@@ -620,7 +665,6 @@ function renderOnlineSwapOutcomeText(r) {
 }
 
 function renderOnlineSummary() {
-  const league = currentLeague(state);
   const s = onlineMatch.matchSummary;
   const resultLabel = s.matchResult === "win" ? "Spiel gewonnen!" : s.matchResult === "draw" ? "Unentschieden" : "Spiel verloren";
   const resultClass = s.matchResult === "win" ? "result-win" : s.matchResult === "draw" ? "result-draw" : "result-loss";
@@ -628,8 +672,7 @@ function renderOnlineSummary() {
     <section class="card-panel match-result ${resultClass}">
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
-      ${s.rankedUp ? `<p class="reward">Liga-Aufstieg! Du spielst jetzt in der ${league.name}.</p>` : ""}
-      ${!s.rankedUp && s.matchResult === "win" ? '<p class="muted">Du bist bereits in der höchsten Liga angekommen!</p>' : ""}
+      ${s.matchResult === "win" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
       <button class="btn btn-primary" data-action="new-online-match">Neues Online-Spiel</button>
     </section>
   `;
@@ -654,20 +697,18 @@ function renderLeaderboard() {
   const myName = getAccountName();
   return `
     <section class="card-panel">
-      <h2>Liga-Rangliste</h2>
+      <h2>Rangliste</h2>
       <table class="leaderboard-table">
-        <thead><tr><th>#</th><th>Name</th><th>Liga</th><th>S-U-N</th></tr></thead>
+        <thead><tr><th>#</th><th>Name</th><th>S-U-N</th></tr></thead>
         <tbody>
           ${leaderboardData
             .map((row, i) => {
-              const league = LEAGUE_TIERS[Math.min(row.league_index || 0, LEAGUE_TIERS.length - 1)];
               const s = row.stats || {};
               const isMe = row.name === myName;
               return `
                 <tr class="${isMe ? "me" : ""}">
                   <td>${i + 1}</td>
                   <td>${escapeHtml(row.name)}</td>
-                  <td>${league.name}</td>
                   <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
                 </tr>
               `;
@@ -698,9 +739,12 @@ async function loadLeaderboard() {
 // -------------------------------------------------------------- CARD TILE
 function renderCardTile(card, { badge, count } = {}) {
   const color = rarityColor(card.rarity);
+  const visual = card.isJoker
+    ? `<div class="joker-tile-visual">🃏<div class="joker-tile-category">${STAT_LABELS[card.category]}</div></div>`
+    : `<img src="${card.image}" alt="${card.name}" />`;
   return `
     <div class="card-tile" style="--rarity-color:${color}">
-      <img src="${card.image}" alt="${card.name}" />
+      ${visual}
       ${badge ? `<div class="tile-badge">${badge}</div>` : ""}
       ${count ? `<div class="tile-count">x${count}</div>` : ""}
       <div class="tile-rarity">${rarityLabel(card.rarity)}</div>
@@ -709,14 +753,15 @@ function renderCardTile(card, { badge, count } = {}) {
 }
 
 // --------------------------------------------------- PACK-REVEAL-SEQUENZ
-function startPackOpening() {
+function startPackOpening(packKey) {
   let pulled;
   try {
-    pulled = openPack(state);
+    pulled = openPack(state, packKey);
   } catch (e) {
     alert(e.message);
     return;
   }
+  openingPackKey = packKey;
   packDrawResult = pulled[0];
   lastPackResult = pulled;
   packStage = "shake";
@@ -746,12 +791,36 @@ function skipPackAnimation() {
 function finishPackOpening() {
   packStage = "idle";
   packDrawResult = null;
+  openingPackKey = null;
   render();
 }
 
-// --------------------------------------------------- LIGA-SPIEL-ABLAUF
+// --------------------------------------------------- QUARTETT-SPIEL-ABLAUF
+// Wer die Kategorie waehlen darf, wird JEDE Runde neu zufaellig entschieden -
+// mal du, mal die CPU.
 function freshRoundState(cardId) {
-  return { cardId, stage: "select-stat" };
+  const amChooser = Math.random() < 0.5;
+  if (amChooser) {
+    return { cardId, stage: "select-stat", amChooser };
+  }
+  return resolveCpuChosenRound(cardId, amChooser);
+}
+
+function resolveCpuChosenRound(cardId, amChooser) {
+  const playerCard = resolveLineupCard(state, cardId);
+  const opponentCard = drawOpponentCard(state);
+  const statKey = decideCpuStatPick(opponentCard);
+  const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
+  const round = { cardId, opponentCard, amChooser, statKey, ...resolved };
+
+  if (round.winnerSide === "player") {
+    round.stage = "player-decision";
+  } else {
+    round.decision = round.winnerSide === "cpu" ? decideCpuSwap(playerCard, opponentCard) : null;
+    applyRoundEffects(state, round);
+    round.stage = "result";
+  }
+  return round;
 }
 
 function toggleLineupCard(cardId) {
@@ -776,7 +845,7 @@ function startMatch() {
 }
 
 function selectRoundStat(statKey) {
-  const playerCard = CARDS_BY_ID[currentRound.cardId];
+  const playerCard = resolveLineupCard(state, currentRound.cardId);
   const opponentCard = drawOpponentCard(state);
   const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
   currentRound = { ...currentRound, opponentCard, ...resolved };
@@ -831,10 +900,8 @@ function toggleOnlineLineupCard(cardId) {
 
 function startOnlineSearch() {
   if (onlineLineupSelection.length !== 3) return;
-  const league = currentLeague(state);
-  const leagueIndex = Math.min(state.leagueIndex, LEAGUE_TIERS.length - 1);
   onlineStatus = "searching";
-  onlineSearchForMatch(leagueIndex, [...onlineLineupSelection], render);
+  onlineSearchForMatch([...onlineLineupSelection], render);
   render();
 }
 
@@ -915,10 +982,9 @@ function wireEvents() {
     });
   }
 
-  const openPackBtn = appEl.querySelector('[data-action="open-pack"]');
-  if (openPackBtn) {
-    openPackBtn.addEventListener("click", startPackOpening);
-  }
+  appEl.querySelectorAll('[data-action="open-pack"]').forEach((btn) => {
+    btn.addEventListener("click", () => startPackOpening(btn.dataset.pack));
+  });
 
   const skipEl = appEl.querySelector('[data-action="skip-pack-animation"]');
   if (skipEl) {
