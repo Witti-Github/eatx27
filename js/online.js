@@ -7,19 +7,8 @@
 // (resolveRoundStat/finalizeMatchResult aus quartett.js) und wenden Effekte nur
 // auf ihren EIGENEN Speicherstand an - es gibt keinen Server, der Zustand haelt.
 
-const ONLINE_ID_KEY = "eatx27_online_player_id";
-
-function getOnlinePlayerId() {
-  let id = localStorage.getItem(ONLINE_ID_KEY);
-  if (!id) {
-    id = crypto.randomUUID ? crypto.randomUUID() : `p_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    localStorage.setItem(ONLINE_ID_KEY, id);
-  }
-  return id;
-}
-
-const onlinePlayerId = getOnlinePlayerId();
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Nutzt die Konto-ID aus account.js (accountId) als stabile Spieler-ID -
+// dieselbe Identitaet wie auf der Rangliste.
 
 let lobbyChannel = null;
 let matchChannel = null;
@@ -57,23 +46,23 @@ function onlineSearchForMatch(leagueIndex, lineupCardIds, onUpdate) {
   onlineLeaveMatch();
 
   const channel = supabaseClient.channel(`lobby-league-${leagueIndex}`, {
-    config: { presence: { key: onlinePlayerId } },
+    config: { presence: { key: accountId } },
   });
   lobbyChannel = channel;
 
   channel
     .on("presence", { event: "sync" }, () => tryProposeMatch(channel, lineupCardIds))
     .on("broadcast", { event: "invite" }, ({ payload }) => {
-      if (payload.to !== onlinePlayerId || onlineMatch) return;
+      if (payload.to !== accountId || onlineMatch) return;
       channel.send({
         type: "broadcast",
         event: "accept",
-        payload: { to: payload.from, from: onlinePlayerId, matchId: payload.matchId },
+        payload: { to: payload.from, from: accountId, matchId: payload.matchId },
       });
       beginMatch(payload.matchId, payload.from, lineupCardIds);
     })
     .on("broadcast", { event: "accept" }, ({ payload }) => {
-      if (payload.to !== onlinePlayerId || onlineMatch) return;
+      if (payload.to !== accountId || onlineMatch) return;
       beginMatch(payload.matchId, payload.from, lineupCardIds);
     })
     .subscribe((status) => {
@@ -87,14 +76,14 @@ function onlineSearchForMatch(leagueIndex, lineupCardIds, onUpdate) {
 function tryProposeMatch(channel, lineupCardIds) {
   if (onlineMatch || proposedTo) return;
   const presenceState = channel.presenceState();
-  const otherIds = Object.keys(presenceState).filter((id) => id !== onlinePlayerId);
+  const otherIds = Object.keys(presenceState).filter((id) => id !== accountId);
   if (otherIds.length === 0) return;
-  const allIds = [onlinePlayerId, ...otherIds].sort();
-  if (allIds[0] !== onlinePlayerId) return; // nur die/der mit der "kleinsten" ID schlaegt vor
+  const allIds = [accountId, ...otherIds].sort();
+  if (allIds[0] !== accountId) return; // nur die/der mit der "kleinsten" ID schlaegt vor
   const targetId = otherIds.sort()[0];
-  const matchId = `${onlinePlayerId}_${targetId}_${Date.now()}`;
+  const matchId = `${accountId}_${targetId}_${Date.now()}`;
   proposedTo = targetId;
-  channel.send({ type: "broadcast", event: "invite", payload: { to: targetId, from: onlinePlayerId, matchId } });
+  channel.send({ type: "broadcast", event: "invite", payload: { to: targetId, from: accountId, matchId } });
   proposeTimer = setTimeout(() => {
     proposedTo = null; // keine Antwort -> beim naechsten Versuch neu vorschlagen
   }, 4000);
@@ -126,16 +115,16 @@ function beginMatch(matchId, opponentId, myLineup) {
 
   channel
     .on("broadcast", { event: "lineup" }, ({ payload }) => {
-      if (payload.from === onlinePlayerId || !onlineMatch) return;
+      if (payload.from === accountId || !onlineMatch) return;
       onlineMatch.opponentLineup = payload.cardIds;
       maybeStartOnlineRounds();
     })
     .on("broadcast", { event: "statPick" }, ({ payload }) => {
-      if (!onlineMatch || payload.from === onlinePlayerId || payload.round !== onlineMatch.roundIndex) return;
+      if (!onlineMatch || payload.from === accountId || payload.round !== onlineMatch.roundIndex) return;
       resolveIncomingStatPick(payload.statKey);
     })
     .on("broadcast", { event: "decision" }, ({ payload }) => {
-      if (!onlineMatch || payload.from === onlinePlayerId || payload.round !== onlineMatch.roundIndex) return;
+      if (!onlineMatch || payload.from === accountId || payload.round !== onlineMatch.roundIndex) return;
       applyIncomingDecision(payload.decision);
     })
     .subscribe((status) => {
@@ -153,7 +142,7 @@ function sendLineupUntilAcked(channel, myLineup) {
   const matchId = onlineMatch.matchId;
   const resend = () => {
     if (!onlineMatch || onlineMatch.matchId !== matchId || onlineMatch.opponentLineup) return;
-    channel.send({ type: "broadcast", event: "lineup", payload: { from: onlinePlayerId, cardIds: myLineup } });
+    channel.send({ type: "broadcast", event: "lineup", payload: { from: accountId, cardIds: myLineup } });
     setTimeout(resend, 600);
   };
   resend();
@@ -165,7 +154,7 @@ function maybeStartOnlineRounds() {
 }
 
 function isMyTurnToChoose(roundIndex) {
-  const iAmLower = onlinePlayerId < onlineMatch.opponentId;
+  const iAmLower = accountId < onlineMatch.opponentId;
   return roundIndex % 2 === 0 === iAmLower;
 }
 
@@ -183,7 +172,7 @@ function submitOnlineStatPick(statKey) {
   matchChannel.send({
     type: "broadcast",
     event: "statPick",
-    payload: { from: onlinePlayerId, round: onlineMatch.roundIndex, statKey },
+    payload: { from: accountId, round: onlineMatch.roundIndex, statKey },
   });
   resolveStatForOnlineRound(statKey);
 }
@@ -224,7 +213,7 @@ function submitOnlineDecision(decision) {
   matchChannel.send({
     type: "broadcast",
     event: "decision",
-    payload: { from: onlinePlayerId, round: onlineMatch.roundIndex, decision },
+    payload: { from: accountId, round: onlineMatch.roundIndex, decision },
   });
   applyOnlineDecisionLocally(decision);
 }

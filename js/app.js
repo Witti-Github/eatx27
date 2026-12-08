@@ -25,6 +25,14 @@ let matchSummary = null; // { playerWins, cpuWins, matchResult, rankedUp } nach 
 let onlineLineupSelection = [];
 let onlineStatus = "idle"; // idle | searching
 
+// Konto/Name (Supabase) + Rangliste
+let accountGateDone = !!getAccountName();
+let accountBusy = false;
+let accountError = "";
+let leaderboardData = null;
+let leaderboardLoading = false;
+let leaderboardError = "";
+
 const appEl = document.getElementById("app");
 
 function rarityLabel(key) {
@@ -44,6 +52,11 @@ function setScreen(screen) {
 }
 
 function render() {
+  if (!accountGateDone) {
+    appEl.innerHTML = renderAccountGate();
+    wireEvents();
+    return;
+  }
   appEl.innerHTML = `
     ${renderTopBar()}
     ${renderNav()}
@@ -53,11 +66,29 @@ function render() {
 }
 
 function renderTopBar() {
+  const name = getAccountName();
   return `
     <header class="topbar">
       <div class="brand">EA TX 27</div>
+      <div class="account-name">👤 ${escapeHtml(name)} <button class="link-btn" data-action="switch-account">wechseln</button></div>
       <div class="coins">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</div>
     </header>
+  `;
+}
+
+function renderAccountGate() {
+  return `
+    <div class="account-gate">
+      <section class="card-panel">
+        <h2>Willkommen bei EA TX 27!</h2>
+        <p class="muted">Gib deinen Spielernamen ein – er erscheint auf der Liga-Rangliste und dein Spielstand wird damit gespeichert. Hast du schon einen Namen (z.B. von einem anderen Gerät), gib ihn einfach erneut ein, um deinen Spielstand zu laden.</p>
+        <input type="text" id="account-name-input" class="text-input" placeholder="Dein Name" maxlength="20" />
+        ${accountError ? `<p class="warning">${escapeHtml(accountError)}</p>` : ""}
+        <button class="btn btn-primary" data-action="claim-account" ${accountBusy ? "disabled" : ""}>
+          ${accountBusy ? "Lade…" : "Loslegen"}
+        </button>
+      </section>
+    </div>
   `;
 }
 
@@ -68,6 +99,7 @@ function renderNav() {
     ["collection", "Sammlung"],
     ["quartett", "Quartett"],
     ["online", "Online"],
+    ["leaderboard", "Rangliste"],
   ];
   return `
     <nav class="tabs">
@@ -93,6 +125,8 @@ function renderScreen() {
       return renderQuartett();
     case "online":
       return renderOnline();
+    case "leaderboard":
+      return renderLeaderboard();
     default:
       return "";
   }
@@ -600,6 +634,66 @@ function renderOnlineSummary() {
   `;
 }
 
+// --------------------------------------------------------------- RANGLISTE
+function renderLeaderboard() {
+  if (leaderboardData === null && !leaderboardLoading && !leaderboardError) {
+    loadLeaderboard();
+  }
+  if (leaderboardLoading) {
+    return `<section class="card-panel"><p class="muted">Lade Rangliste…</p></section>`;
+  }
+  if (leaderboardError) {
+    return `
+      <section class="card-panel">
+        <p class="warning">${escapeHtml(leaderboardError)}</p>
+        <button class="btn" data-action="reload-leaderboard">Erneut versuchen</button>
+      </section>
+    `;
+  }
+  const myName = getAccountName();
+  return `
+    <section class="card-panel">
+      <h2>Liga-Rangliste</h2>
+      <table class="leaderboard-table">
+        <thead><tr><th>#</th><th>Name</th><th>Liga</th><th>S-U-N</th></tr></thead>
+        <tbody>
+          ${leaderboardData
+            .map((row, i) => {
+              const league = LEAGUE_TIERS[Math.min(row.league_index || 0, LEAGUE_TIERS.length - 1)];
+              const s = row.stats || {};
+              const isMe = row.name === myName;
+              return `
+                <tr class="${isMe ? "me" : ""}">
+                  <td>${i + 1}</td>
+                  <td>${escapeHtml(row.name)}</td>
+                  <td>${league.name}</td>
+                  <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
+                </tr>
+              `;
+            })
+            .join("")}
+        </tbody>
+      </table>
+      <button class="btn" data-action="reload-leaderboard">Aktualisieren</button>
+    </section>
+  `;
+}
+
+async function loadLeaderboard() {
+  leaderboardLoading = true;
+  leaderboardError = "";
+  render();
+  try {
+    leaderboardData = await fetchLeaderboard();
+  } catch (e) {
+    console.error(e);
+    leaderboardError = "Rangliste konnte nicht geladen werden. Prüfe deine Internetverbindung.";
+    leaderboardData = null;
+  }
+  leaderboardLoading = false;
+  render();
+}
+
 // -------------------------------------------------------------- CARD TILE
 function renderCardTile(card, { badge, count } = {}) {
   const color = rarityColor(card.rarity);
@@ -762,6 +856,47 @@ function startNewOnlineMatch() {
   render();
 }
 
+// ---------------------------------------------------------------- KONTO
+async function claimAccount() {
+  const input = document.getElementById("account-name-input");
+  const name = (input.value || "").trim();
+  if (!name) {
+    accountError = "Bitte einen Namen eingeben.";
+    render();
+    return;
+  }
+  if (name.length > 20) {
+    accountError = "Name darf höchstens 20 Zeichen haben.";
+    render();
+    return;
+  }
+  accountBusy = true;
+  accountError = "";
+  render();
+  try {
+    const result = await claimAccountName(name);
+    if (result.isExisting && result.state) {
+      state = result.state;
+      saveState(state);
+    } else {
+      queueCloudSync(state);
+    }
+    accountGateDone = true;
+  } catch (e) {
+    console.error(e);
+    accountError = "Verbindung fehlgeschlagen. Prüfe deine Internetverbindung und versuch's nochmal.";
+  }
+  accountBusy = false;
+  render();
+}
+
+function switchAccount() {
+  resetLocalAccountIdentity();
+  accountGateDone = false;
+  accountError = "";
+  render();
+}
+
 // ------------------------------------------------------------------ EVENTS
 function wireEvents() {
   appEl.querySelectorAll("[data-nav]").forEach((el) => {
@@ -865,6 +1000,46 @@ function wireEvents() {
   if (newOnlineMatchBtn) {
     newOnlineMatchBtn.addEventListener("click", startNewOnlineMatch);
   }
+
+  const claimAccountBtn = appEl.querySelector('[data-action="claim-account"]');
+  if (claimAccountBtn) {
+    claimAccountBtn.addEventListener("click", claimAccount);
+  }
+
+  const accountNameInput = appEl.querySelector("#account-name-input");
+  if (accountNameInput) {
+    accountNameInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") claimAccount();
+    });
+  }
+
+  const switchAccountBtn = appEl.querySelector('[data-action="switch-account"]');
+  if (switchAccountBtn) {
+    switchAccountBtn.addEventListener("click", switchAccount);
+  }
+
+  const reloadLeaderboardBtn = appEl.querySelector('[data-action="reload-leaderboard"]');
+  if (reloadLeaderboardBtn) {
+    reloadLeaderboardBtn.addEventListener("click", () => {
+      leaderboardData = null;
+      leaderboardError = "";
+      render();
+    });
+  }
 }
 
 render();
+
+// Beim Start: falls schon ein Konto existiert, neuesten Cloud-Spielstand
+// holen (falls zwischenzeitlich von einem anderen Geraet gespeichert wurde).
+if (accountGateDone) {
+  claimAccountName(getAccountName())
+    .then((result) => {
+      if (result.state) {
+        state = result.state;
+        saveState(state);
+        render();
+      }
+    })
+    .catch((e) => console.error("Cloud-Abgleich beim Start fehlgeschlagen:", e));
+}

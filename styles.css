@@ -57,6 +57,66 @@ body {
   font-size: 15px;
 }
 
+.account-name {
+  color: var(--text-muted);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--gold);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.account-gate {
+  display: flex;
+  justify-content: center;
+  padding-top: 10vh;
+}
+.account-gate .card-panel {
+  max-width: 420px;
+}
+
+.text-input {
+  width: 100%;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--gold);
+  color: var(--text);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  margin: 12px 0;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+.leaderboard-table th,
+.leaderboard-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--bg-panel-2);
+}
+.leaderboard-table th {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.leaderboard-table tr.me td {
+  color: var(--gold);
+  font-weight: 700;
+}
+
 .tabs {
   display: flex;
   gap: 6px;

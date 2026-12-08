@@ -87,6 +87,23 @@ Technisch läuft das über [Supabase](https://supabase.com) Realtime
   Seite im Wartezustand hängen; "Abbrechen" verlässt das Match jederzeit ohne
   Nebenwirkungen auf die eigene Sammlung.
 
+## Konto & Rangliste
+
+Beim ersten Start fragt die App nach einem Spielernamen. Dieser Name ist das
+"Konto": der komplette Spielstand (Münzen, Sammlung, Liga, Statistiken) wird
+zusätzlich zum `localStorage` auch in einer Supabase-Tabelle (`players`)
+gespeichert und bei jeder Änderung automatisch synchronisiert.
+
+- **Name erneut eingeben** (z.B. auf einem anderen Gerät/Browser, über
+  "wechseln" oben rechts) lädt den zugehörigen Cloud-Spielstand und macht ihn
+  zum aktuellen – so lässt sich mit demselben Namen von überall weiterspielen.
+- Ein **neuer** Name legt ein neues, eigenständiges Profil an.
+- Der Tab **"Rangliste"** zeigt alle Konten sortiert nach Liga-Rang.
+- Kein Passwort-Schutz: Namen sind nicht durch ein Login gesichert, da es sich
+  um ein Familienspiel ohne echtes Nutzerkonto-System handelt. Die Supabase-
+  Tabelle `players` muss einmalig per SQL angelegt werden (siehe
+  Kommentar/Historie im Projekt bzw. frag nach, falls die Tabelle fehlt).
+
 ## Neue Karten hinzufügen
 
 1. Fertiges Kartenbild (z.B. aus einem Kartengenerator, wie die vier Beispiele)
@@ -122,6 +139,7 @@ js/storage.js        Speicherstand, Wirtschaft (Coins, Dubletten verkaufen, Kart
 js/packs.js          Pack-Opening (gewichtete Zufallsziehung)
 js/quartett.js       CPU-Gegnerkarten-Generierung & Duell-Logik
 js/online-config.js  Supabase-Zugangsdaten (URL + anon Key)
+js/account.js        Konto (Name, Cloud-Speicherstand, Rangliste) über Supabase
 js/online.js         Online-PvP: Matchmaking & Match-Sync über Supabase Realtime
 js/app.js            UI-Rendering & Event-Handling
 images/cards/        Kartenbilder
