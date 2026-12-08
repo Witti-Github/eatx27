@@ -1,0 +1,133 @@
+// ============================================================================
+// SPEICHERSTAND (localStorage)
+// ============================================================================
+
+const SAVE_KEY = "eatx26_save_v3";
+const STARTING_COINS = 300;
+const DAILY_BONUS_AMOUNT = 50;
+const PACK_COST = 100;
+const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
+const ROUND_WIN_REWARD = 35;
+const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
+
+// Feste Ziehungswahrscheinlichkeiten fuer Packs (muessen in Summe 1 ergeben).
+const PACK_RARITY_PROBABILITIES = { bronze: 0.74, silver: 0.15, gold: 0.08, elite: 0.03 };
+
+// Verkaufspreise: mehr gleiche Karten auf einmal verkaufen bringt ueberproportional mehr.
+const SELL_BUNDLES = {
+  bronze: { 1: 8, 3: 30, 5: 60, 10: 140 },
+  silver: { 1: 25, 3: 100, 5: 175, 10: 400 },
+  gold: { 1: 90, 3: 300, 5: 550, 10: 1200 },
+  elite: { 1: 300, 3: 1000, 5: 2000, 10: 5000 },
+};
+const SELL_BUNDLE_SIZES = [1, 3, 5, 10];
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function createDefaultState() {
+  return {
+    coins: STARTING_COINS,
+    ownedCards: {}, // Sammlung startet komplett leer
+    leagueIndex: 0,
+    lastDailyBonusDate: null,
+    stats: {
+      packsOpened: 0,
+      matchesPlayed: 0,
+      matchWins: 0,
+      matchDraws: 0,
+      matchLosses: 0,
+      roundsWon: 0,
+      roundsLost: 0,
+      roundsDrawn: 0,
+      cardsWon: 0,
+      cardsLost: 0,
+      coinsEarnedTotal: STARTING_COINS,
+    },
+  };
+}
+
+function loadState() {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) {
+    const fresh = createDefaultState();
+    saveState(fresh);
+    return fresh;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    parsed.ownedCards = parsed.ownedCards || {};
+    parsed.leagueIndex = parsed.leagueIndex || 0;
+    parsed.stats = { ...createDefaultState().stats, ...(parsed.stats || {}) };
+    return parsed;
+  } catch (e) {
+    console.error("Speicherstand konnte nicht gelesen werden, setze zurueck.", e);
+    const fresh = createDefaultState();
+    saveState(fresh);
+    return fresh;
+  }
+}
+
+function saveState(state) {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+}
+
+function resetState() {
+  localStorage.removeItem(SAVE_KEY);
+  return loadState();
+}
+
+function ownedUniqueCardIds(state) {
+  return Object.keys(state.ownedCards).filter((id) => state.ownedCards[id] > 0);
+}
+
+function totalCardCount(state) {
+  return Object.values(state.ownedCards).reduce((sum, n) => sum + n, 0);
+}
+
+function canClaimDailyBonus(state) {
+  return state.lastDailyBonusDate !== todayStr();
+}
+
+function claimDailyBonus(state) {
+  if (!canClaimDailyBonus(state)) return 0;
+  state.lastDailyBonusDate = todayStr();
+  state.coins += DAILY_BONUS_AMOUNT;
+  state.stats.coinsEarnedTotal += DAILY_BONUS_AMOUNT;
+  saveState(state);
+  return DAILY_BONUS_AMOUNT;
+}
+
+function addCardToCollection(state, cardId) {
+  state.ownedCards[cardId] = (state.ownedCards[cardId] || 0) + 1;
+}
+
+// Entfernt genau eine Kopie (z.B. bei einem Karten-Tausch).
+function removeOneCard(state, cardId) {
+  const owned = state.ownedCards[cardId] || 0;
+  if (owned <= 0) return;
+  if (owned <= 1) {
+    delete state.ownedCards[cardId];
+  } else {
+    state.ownedCards[cardId] = owned - 1;
+  }
+}
+
+function canSellBundle(state, cardId, qty) {
+  const owned = state.ownedCards[cardId] || 0;
+  if (owned < qty) return false;
+  return totalCardCount(state) - qty >= MIN_COLLECTION_SIZE;
+}
+
+function sellCardBundle(state, cardId, qty) {
+  if (!canSellBundle(state, cardId, qty)) return 0;
+  const card = CARDS_BY_ID[cardId];
+  const price = SELL_BUNDLES[card.rarity][qty];
+  state.ownedCards[cardId] -= qty;
+  if (state.ownedCards[cardId] <= 0) delete state.ownedCards[cardId];
+  state.coins += price;
+  state.stats.coinsEarnedTotal += price;
+  saveState(state);
+  return price;
+}
