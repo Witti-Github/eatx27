@@ -22,6 +22,39 @@ let completedRounds = []; // abgeschlossene Rundenobjekte
 let currentRound = null; // { cardId, stage, statKey?, opponentCard?, playerValue?, opponentValue?, winnerSide?, decision? }
 let matchSummary = null; // { playerWins, cpuWins, matchResult } nach 3 Runden
 
+// Kategorie-Auswahl-Countdown: wer waehlen darf, hat 10 Sekunden Zeit, sonst
+// wird automatisch eine zufaellige Kategorie gewaehlt. Gilt fuer Einzelspieler
+// und Online gleichermassen (siehe startStatCountdown-Aufrufe unten bzw. in
+// renderOnlineRound/startOnlineRound).
+const STAT_PICK_SECONDS = 10;
+let statCountdownTimer = null;
+let statCountdownRemaining = STAT_PICK_SECONDS;
+
+function startStatCountdown(onTimeout) {
+  stopStatCountdown();
+  statCountdownRemaining = STAT_PICK_SECONDS;
+  statCountdownTimer = setInterval(() => {
+    statCountdownRemaining -= 1;
+    if (statCountdownRemaining <= 0) {
+      stopStatCountdown();
+      onTimeout();
+    } else {
+      render();
+    }
+  }, 1000);
+}
+
+function stopStatCountdown() {
+  if (statCountdownTimer) {
+    clearInterval(statCountdownTimer);
+    statCountdownTimer = null;
+  }
+}
+
+function randomStatKey() {
+  return STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)];
+}
+
 // Online-PvP-Flow (Supabase Realtime)
 let onlineLineupSelection = [];
 let onlineStatus = "idle"; // idle | searching
@@ -140,7 +173,7 @@ function renderDashboard() {
   return `
     <section class="card-panel">
       <h2>Willkommen zurück!</h2>
-      <p class="muted">Sammle Karten und spiele 3-Runden-Partien: Gewinnst du mehr Runden als die CPU, gibt es ${ROUND_WIN_REWARD} Münzen. Der Gewinner jeder Runde entscheidet, ob er die Karte des Gegners gegen seine eigene tauscht.</p>
+      <p class="muted">Sammle Karten und spiele 3-Runden-Partien: Gewinnst du mehr Runden als die CPU, gibt es ${MATCH_WIN_REWARD_LOCAL} Münzen (online ${MATCH_WIN_REWARD_ONLINE}). Der Gewinner jeder Runde entscheidet, ob er die Karte des Gegners gegen seine eigene tauscht.</p>
       <button class="btn ${canClaim ? "btn-primary" : "btn-disabled"}" data-action="daily-bonus" ${
     canClaim ? "" : "disabled"
   }>
@@ -388,6 +421,7 @@ function renderRoundStatPicker() {
       </div>
       <h3>Kategorie wählen</h3>
       <p class="muted small">Die Gegnerkarte ist noch verdeckt – wähle die Kategorie, in der deine Karte am stärksten ist!</p>
+      <p class="countdown">Noch ${statCountdownRemaining} Sekunden, sonst wird zufällig gewählt</p>
       <div class="stat-grid">
         ${STAT_KEYS.map(
           (key) => `
@@ -478,7 +512,7 @@ function renderMatchSummary() {
     <section class="card-panel match-result ${resultClass}">
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
-      ${s.matchResult === "win" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
+      ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}
       <button class="btn btn-primary" data-action="new-match">Neues Spiel</button>
     </section>
   `;
@@ -588,6 +622,7 @@ function renderOnlineRound() {
             ? `
           <h3>Kategorie wählen</h3>
           <p class="muted small">Die Gegnerkarte ist noch verdeckt – wähle die Kategorie, in der deine Karte am stärksten ist!</p>
+          <p class="countdown">Noch ${statCountdownRemaining} Sekunden, sonst wird zufällig gewählt</p>
           <div class="stat-grid">
             ${STAT_KEYS.map(
               (key) => `
@@ -672,7 +707,7 @@ function renderOnlineSummary() {
     <section class="card-panel match-result ${resultClass}">
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
-      ${s.matchResult === "win" ? `<p class="reward">+${ROUND_WIN_REWARD} \u{1FA99}</p>` : ""}
+      ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}
       <button class="btn btn-primary" data-action="new-online-match">Neues Online-Spiel</button>
     </section>
   `;
@@ -841,10 +876,12 @@ function startMatch() {
   completedRounds = [];
   matchSummary = null;
   currentRound = freshRoundState(matchLineup[0]);
+  if (currentRound.stage === "select-stat") startStatCountdown(() => selectRoundStat(randomStatKey()));
   render();
 }
 
 function selectRoundStat(statKey) {
+  stopStatCountdown();
   const playerCard = resolveLineupCard(state, currentRound.cardId);
   const opponentCard = drawOpponentCard(state);
   const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
@@ -871,15 +908,17 @@ function advanceRound() {
   completedRounds.push(currentRound);
   matchRoundIndex += 1;
   if (matchRoundIndex >= 3) {
-    matchSummary = finalizeMatchResult(state, completedRounds);
+    matchSummary = finalizeMatchResult(state, completedRounds, MATCH_WIN_REWARD_LOCAL);
     currentRound = null;
   } else {
     currentRound = freshRoundState(matchLineup[matchRoundIndex]);
+    if (currentRound.stage === "select-stat") startStatCountdown(() => selectRoundStat(randomStatKey()));
   }
   render();
 }
 
 function startNewMatch() {
+  stopStatCountdown();
   matchSummary = null;
   matchLineup = [];
   completedRounds = [];

@@ -548,6 +548,12 @@ h2 {
   color: var(--gold);
   font-weight: 700;
 }
+.countdown {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--loss);
+  margin: 4px 0 8px;
+}
 .score-line {
   font-size: 32px;
   font-weight: 800;

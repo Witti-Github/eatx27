@@ -35,6 +35,7 @@ function onlineCancelSearch() {
 }
 
 function onlineLeaveMatch() {
+  stopStatCountdown();
   if (matchChannel) {
     supabaseClient.removeChannel(matchChannel);
     matchChannel = null;
@@ -100,15 +101,31 @@ function beginMatch(matchId, opponentId, myLineup) {
     lobbyChannel = null;
   }
 
+  // Wer die "kleinere" ID hat, bestimmt (als Host) EINMALIG den Waehler-Plan
+  // fuer alle 3 Runden und verschickt ihn zusammen mit der Aufstellung - beide
+  // Seiten lesen danach denselben Plan, statt ihn unabhaengig zu berechnen.
+  // Das schliesst jede Drift zwischen den Seiten aus (siehe hashStringToInt-
+  // Kommentar weiter unten, der dieses Verfahren ersetzt hat).
+  const amHost = accountId < opponentId;
   onlineMatch = {
     matchId,
     opponentId,
     myLineup,
     opponentLineup: null,
+    chooserSchedule: amHost ? [Math.random() < 0.5, Math.random() < 0.5, Math.random() < 0.5] : null,
+    lineupAcked: false,
     roundIndex: 0,
     completedRounds: [],
     currentRound: null,
     matchSummary: null,
+    // statPick/decision-Broadcasts, die VOR Erreichen der jeweiligen Runde
+    // ankommen (Gegenseite ist schneller durchs UI geklickt), wuerden sonst
+    // vom round-Abgleich der Listener verworfen und nie wiederholt - das
+    // haengt die wartende Seite dauerhaft bei "Gegner wählt die Kategorie"
+    // fest. Deshalb hier zwischenspeichern und beim Erreichen der Runde
+    // nachtraeglich anwenden (siehe startOnlineRound/resolveStatForOnlineRound).
+    pendingStatPicks: {},
+    pendingDecisions: {},
   };
   onlineEmitUpdate();
 
@@ -119,14 +136,30 @@ function beginMatch(matchId, opponentId, myLineup) {
     .on("broadcast", { event: "lineup" }, ({ payload }) => {
       if (payload.from === accountId || !onlineMatch) return;
       onlineMatch.opponentLineup = payload.cards;
+      if (payload.chooserSchedule && !onlineMatch.chooserSchedule) {
+        onlineMatch.chooserSchedule = payload.chooserSchedule;
+      }
+      channel.send({ type: "broadcast", event: "lineup-ack", payload: { from: accountId } });
       maybeStartOnlineRounds();
     })
+    .on("broadcast", { event: "lineup-ack" }, ({ payload }) => {
+      if (payload.from === accountId || !onlineMatch) return;
+      onlineMatch.lineupAcked = true;
+    })
     .on("broadcast", { event: "statPick" }, ({ payload }) => {
-      if (!onlineMatch || payload.from === accountId || payload.round !== onlineMatch.roundIndex) return;
+      if (!onlineMatch || payload.from === accountId) return;
+      if (payload.round !== onlineMatch.roundIndex) {
+        onlineMatch.pendingStatPicks[payload.round] = payload.statKey;
+        return;
+      }
       resolveIncomingStatPick(payload.statKey);
     })
     .on("broadcast", { event: "decision" }, ({ payload }) => {
-      if (!onlineMatch || payload.from === accountId || payload.round !== onlineMatch.roundIndex) return;
+      if (!onlineMatch || payload.from === accountId) return;
+      if (payload.round !== onlineMatch.roundIndex) {
+        onlineMatch.pendingDecisions[payload.round] = payload.decision;
+        return;
+      }
       applyIncomingDecision(payload.decision);
     })
     .subscribe((status) => {
@@ -139,16 +172,22 @@ function beginMatch(matchId, opponentId, myLineup) {
 // Beide Seiten subscriben leicht zeitversetzt (Invite/Accept-Handshake dauert
 // unterschiedlich lang) - Broadcasts gehen an niemanden verloren, der noch
 // nicht abonniert hat. Deshalb die eigene Aufstellung wiederholt senden, bis
-// die Gegnerseite ihre eigene zurueckgeschickt hat (= sie hat unsere erhalten).
-// Es werden die AUFGELOESTEN kartenaehnlichen Objekte verschickt (nicht nur
-// IDs), weil ein Joker-Eintrag nur im jeweils eigenen lokalen Speicherstand
-// existiert - die Gegenseite kann ihn sonst gar nicht nachschlagen.
+// die Gegnerseite explizit bestaetigt hat, dass sie angekommen ist
+// ("lineup-ack"). Wichtig: "ich habe die Aufstellung der Gegenseite erhalten"
+// ist KEIN Beweis dafuer, dass die Gegenseite meine erhalten hat - das sind
+// zwei unabhaengige Uebertragungen. Ohne den expliziten Ack konnte eine Seite
+// ihr Senden vorzeitig einstellen, waehrend die andere Seite nie etwas erhielt
+// und ewig wartete. Es werden die AUFGELOESTEN kartenaehnlichen Objekte
+// verschickt (nicht nur IDs), weil ein Joker-Eintrag nur im jeweils eigenen
+// lokalen Speicherstand existiert - die Gegenseite kann ihn sonst gar nicht
+// nachschlagen.
 function sendLineupUntilAcked(channel, myLineup) {
   const matchId = onlineMatch.matchId;
   const cards = myLineup.map((id) => resolveLineupCard(state, id));
+  const chooserSchedule = onlineMatch.chooserSchedule;
   const resend = () => {
-    if (!onlineMatch || onlineMatch.matchId !== matchId || onlineMatch.opponentLineup) return;
-    channel.send({ type: "broadcast", event: "lineup", payload: { from: accountId, cards } });
+    if (!onlineMatch || onlineMatch.matchId !== matchId || onlineMatch.lineupAcked) return;
+    channel.send({ type: "broadcast", event: "lineup", payload: { from: accountId, cards, chooserSchedule } });
     setTimeout(resend, 600);
   };
   resend();
@@ -159,23 +198,12 @@ function maybeStartOnlineRounds() {
   startOnlineRound();
 }
 
-// Einfacher, deterministischer String-Hash: beide Seiten berechnen aus
-// matchId+roundIndex unabhaengig voneinander exakt denselben Wert und landen
-// so ohne zusaetzliche Nachricht auf demselben "zufaelligen" Ergebnis, wer
-// diese Runde die Kategorie waehlen darf.
-function hashStringToInt(str) {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash);
-}
-
+// Wer waehlen darf, steht im einmal vom Host verschickten chooserSchedule
+// (siehe beginMatch) - true bedeutet "der Host waehlt diese Runde".
 function isMyTurnToChoose(roundIndex) {
-  const seed = `${onlineMatch.matchId}:${roundIndex}`;
-  const randomChooserIsLower = hashStringToInt(seed) % 2 === 0;
-  const iAmLower = accountId < onlineMatch.opponentId;
-  return randomChooserIsLower === iAmLower;
+  const amHost = accountId < onlineMatch.opponentId;
+  const hostChooses = onlineMatch.chooserSchedule[roundIndex];
+  return amHost ? hostChooses : !hostChooses;
 }
 
 function startOnlineRound() {
@@ -183,12 +211,21 @@ function startOnlineRound() {
   const opponentCard = onlineMatch.opponentLineup[onlineMatch.roundIndex]; // bereits aufgeloestes Objekt, siehe sendLineupUntilAcked
   const amChooser = isMyTurnToChoose(onlineMatch.roundIndex);
   onlineMatch.currentRound = { cardId, opponentCard, amChooser, stage: amChooser ? "select-stat" : "waiting-stat" };
+  if (amChooser) {
+    startStatCountdown(() => submitOnlineStatPick(randomStatKey()));
+  } else if (onlineMatch.roundIndex in onlineMatch.pendingStatPicks) {
+    const statKey = onlineMatch.pendingStatPicks[onlineMatch.roundIndex];
+    delete onlineMatch.pendingStatPicks[onlineMatch.roundIndex];
+    resolveStatForOnlineRound(statKey);
+    return;
+  }
   onlineEmitUpdate();
 }
 
 function submitOnlineStatPick(statKey) {
   const r = onlineMatch && onlineMatch.currentRound;
   if (!r || !r.amChooser || r.statKey) return;
+  stopStatCountdown();
   matchChannel.send({
     type: "broadcast",
     event: "statPick",
@@ -222,6 +259,13 @@ function resolveStatForOnlineRound(statKey) {
     r.stage = "result";
   }
   saveState(state);
+
+  if (r.stage === "opponent-decision" && onlineMatch.roundIndex in onlineMatch.pendingDecisions) {
+    const decision = onlineMatch.pendingDecisions[onlineMatch.roundIndex];
+    delete onlineMatch.pendingDecisions[onlineMatch.roundIndex];
+    applyOnlineDecisionLocally(decision);
+    return;
+  }
   onlineEmitUpdate();
 }
 
@@ -273,7 +317,7 @@ function advanceOnlineRound() {
   onlineMatch.roundIndex += 1;
   onlineMatch.currentRound = null;
   if (onlineMatch.roundIndex >= 3) {
-    onlineMatch.matchSummary = finalizeMatchResult(state, onlineMatch.completedRounds);
+    onlineMatch.matchSummary = finalizeMatchResult(state, onlineMatch.completedRounds, MATCH_WIN_REWARD_ONLINE);
   } else {
     startOnlineRound();
   }

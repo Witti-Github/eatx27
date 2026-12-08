@@ -6,7 +6,8 @@ const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
 const DAILY_BONUS_AMOUNT = 50;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
-const ROUND_WIN_REWARD = 35;
+const MATCH_WIN_REWARD_LOCAL = 25;
+const MATCH_WIN_REWARD_ONLINE = 45;
 const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
 
 // Vier Pack-Stufen, je teurer desto bessere Ziehungswahrscheinlichkeiten

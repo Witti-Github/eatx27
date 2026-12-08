@@ -107,7 +107,9 @@ function applyRoundEffects(state, round) {
 }
 
 // Wertet ein komplettes Spiel (3 Runden) aus: Muenzen nur bei Gesamtsieg.
-function finalizeMatchResult(state, rounds) {
+// winReward wird vom Aufrufer uebergeben, da Einzelspieler- und Online-Siege
+// unterschiedlich viele Muenzen bringen (siehe MATCH_WIN_REWARD_LOCAL/_ONLINE).
+function finalizeMatchResult(state, rounds, winReward) {
   const playerWins = rounds.filter((r) => r.winnerSide === "player").length;
   const cpuWins = rounds.filter((r) => r.winnerSide === "cpu").length;
   let matchResult;
@@ -118,11 +120,11 @@ function finalizeMatchResult(state, rounds) {
   state.stats.matchesPlayed += 1;
   if (matchResult === "win") {
     state.stats.matchWins += 1;
-    state.coins += ROUND_WIN_REWARD;
-    state.stats.coinsEarnedTotal += ROUND_WIN_REWARD;
+    state.coins += winReward;
+    state.stats.coinsEarnedTotal += winReward;
   } else if (matchResult === "draw") state.stats.matchDraws += 1;
   else state.stats.matchLosses += 1;
   saveState(state);
 
-  return { playerWins, cpuWins, matchResult };
+  return { playerWins, cpuWins, matchResult, winReward };
 }
