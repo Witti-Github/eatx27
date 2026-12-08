@@ -7,7 +7,7 @@
 // (resolveRoundStat/finalizeMatchResult aus quartett.js) und wenden Effekte nur
 // auf ihren EIGENEN Speicherstand an - es gibt keinen Server, der Zustand haelt.
 
-const ONLINE_ID_KEY = "eatx26_online_player_id";
+const ONLINE_ID_KEY = "eatx27_online_player_id";
 
 function getOnlinePlayerId() {
   let id = localStorage.getItem(ONLINE_ID_KEY);

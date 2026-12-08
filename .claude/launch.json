@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "eatx26",
+      "name": "eatx27",
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.js"],
       "port": 5173

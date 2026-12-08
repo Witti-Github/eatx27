@@ -55,7 +55,7 @@ function render() {
 function renderTopBar() {
   return `
     <header class="topbar">
-      <div class="brand">EATX26 <span>Ultimate Oma-Team</span></div>
+      <div class="brand">EA TX 27</div>
       <div class="coins">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</div>
     </header>
   `;

@@ -1,4 +1,4 @@
-# EATX26 – Ultimate Oma-Team
+# EA TX 27
 
 Ein kleines Pack-Opening-/Kartensammel-Spiel im Stil von FIFA/FC Ultimate Team,
 gebaut als lokale Web-App (reines HTML/CSS/JS, kein Build-Schritt nötig).
@@ -15,7 +15,7 @@ node server.js
 Dann im Browser öffnen: http://localhost:5173
 
 > In Claude Code/Claude Desktop läuft das automatisch über die Browser-Vorschau
-> (`.claude/launch.json`, Konfiguration "eatx26").
+> (`.claude/launch.json`, Konfiguration "eatx27").
 
 ## Spielsystem
 

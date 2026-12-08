@@ -2,7 +2,7 @@
 // SPEICHERSTAND (localStorage)
 // ============================================================================
 
-const SAVE_KEY = "eatx26_save_v3";
+const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
 const DAILY_BONUS_AMOUNT = 50;
 const PACK_COST = 100;

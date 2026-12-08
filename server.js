@@ -40,4 +40,4 @@ http
       res.end(data);
     });
   })
-  .listen(PORT, () => console.log(`EATX26 läuft auf http://localhost:${PORT}`));
+  .listen(PORT, () => console.log(`EA TX 27 läuft auf http://localhost:${PORT}`));
