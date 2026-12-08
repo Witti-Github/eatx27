@@ -878,10 +878,12 @@ async function claimAccount() {
     const result = await claimAccountName(name);
     if (result.isExisting && result.state) {
       state = result.state;
-      saveState(state);
     } else {
-      queueCloudSync(state);
+      // Neuer, noch nicht vergebener Name -> frischer Spielstand statt des
+      // evtl. noch vom vorherigen Konto im Speicher liegenden Fortschritts.
+      state = createDefaultState();
     }
+    saveState(state);
     accountGateDone = true;
   } catch (e) {
     console.error(e);
