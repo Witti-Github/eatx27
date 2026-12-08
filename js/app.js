@@ -1035,14 +1035,21 @@ render();
 
 // Beim Start: falls schon ein Konto existiert, neuesten Cloud-Spielstand
 // holen (falls zwischenzeitlich von einem anderen Geraet gespeichert wurde).
+// Die Datenbank ist die eigentliche Quelle der Wahrheit - existiert der
+// Account dort nicht mehr (z.B. geloescht), gilt er als nicht mehr claimed:
+// zurueck zum Namens-Gate statt den alten lokalen Stand weiter anzuzeigen.
 if (accountGateDone) {
   claimAccountName(getAccountName())
     .then((result) => {
       if (result.state) {
         state = result.state;
         saveState(state);
-        render();
+      } else {
+        resetLocalAccountIdentity();
+        accountGateDone = false;
+        state = createDefaultState();
       }
+      render();
     })
     .catch((e) => console.error("Cloud-Abgleich beim Start fehlgeschlagen:", e));
 }
