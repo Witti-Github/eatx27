@@ -16,8 +16,8 @@ const STAT_LABELS = { tmx: "TMX", frk: "FRK", khf: "KHF", kaf: "KAF", apr: "APR"
 
 // Gegner-Staerke im Einzelspieler-Modus: feste Liga-Leiter statt von der
 // eigenen Kartenstaerke abhaengig. Jede Stufe dauert LEAGUE_MATCHES_PER_TIER
-// Spiele (unabhaengig von Sieg/Niederlage - siehe advanceLeagueProgress),
-// danach geht es automatisch zur naechsten Liga; die Eliteliga ist die
+// GEWONNENE Spiele (Niederlagen/Unentschieden zaehlen nicht, siehe
+// advanceLeagueProgress), danach geht es automatisch zur naechsten Liga; die Eliteliga ist die
 // letzte Stufe und bleibt dauerhaft bestehen. Jede Liga hat mehrere moegliche
 // Gegner-Aufstellungen (3 Karten, eine pro Runde), gewichtet nach Haeufigkeit.
 const LEAGUE_MATCHES_PER_TIER = 10;
@@ -104,7 +104,10 @@ function buildOpponentLineupForMatch(state) {
 // Nach jedem Einzelspieler-Spiel (unabhaengig vom Ergebnis): Liga-Fortschritt
 // zaehlen und ggf. in die naechste Liga aufsteigen. Gibt die neue Liga zurueck,
 // falls gerade aufgestiegen wurde, sonst null.
-function advanceLeagueProgress(state) {
+function advanceLeagueProgress(state, matchResult) {
+  // Nur Siege zaehlen zum Aufstieg - Niederlagen und Unentschieden aendern
+  // den Fortschritt nicht.
+  if (matchResult !== "win") return null;
   state.leagueMatchesPlayed = (state.leagueMatchesPlayed || 0) + 1;
   let promotedTo = null;
   if (state.leagueMatchesPlayed >= LEAGUE_MATCHES_PER_TIER && state.leagueIndex < LEAGUES.length - 1) {

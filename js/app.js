@@ -693,7 +693,7 @@ function renderLineupPicker() {
   return `
     <section class="card-panel">
       <h2>Quartett-Duell</h2>
-      <p class="league-badge">🏆 ${league.label}${isFinalLeague ? "" : ` · ${leagueProgress}/${LEAGUE_MATCHES_PER_TIER} Spiele bis zum Aufstieg`}</p>
+      <p class="league-badge">🏆 ${league.label}${isFinalLeague ? "" : ` · ${leagueProgress}/${LEAGUE_MATCHES_PER_TIER} Siege bis zum Aufstieg`}</p>
       <p class="muted">Stelle deine 3er-Aufstellung zusammen (${lineupSelection.length}/3 gewählt). Die Reihenfolge der Auswahl ist die Reihenfolge der Runden.</p>
       <div class="card-grid">
         ${items
@@ -1357,7 +1357,7 @@ function advanceRound() {
     const reward = abilityAdjustedWinReward(MATCH_WIN_REWARD_LOCAL, activeAbilityContext);
     matchSummary = finalizeMatchResult(state, completedRounds, reward);
     applyMatchAbilitySideEffects(state, matchSummary.matchResult, activeAbilityContext);
-    matchSummary.leaguePromotion = advanceLeagueProgress(state);
+    matchSummary.leaguePromotion = advanceLeagueProgress(state, matchSummary.matchResult);
     currentRound = null;
   } else {
     currentRound = freshRoundState(matchLineup[matchRoundIndex]);

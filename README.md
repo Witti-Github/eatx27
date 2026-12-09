@@ -70,8 +70,9 @@ Dann im Browser öffnen: http://localhost:5173
      Unentschieden oder Niederlage keine Münzen.
   5. **Liga-Leiter (Einzelspieler)**: Man durchläuft nacheinander sechs feste
      Ligen – Bronze, Silber, Gold, Platin, Diamant, Elite. Jede Liga dauert
-     10 Spiele (unabhängig vom Ergebnis), danach geht es automatisch in die
-     nächste; die Eliteliga ist die letzte Stufe und bleibt bestehen. Jede
+     10 gewonnene Spiele (Niederlagen und Unentschieden zählen nicht zum
+     Aufstiegs-Counter), danach geht es automatisch in die nächste; die
+     Eliteliga ist die letzte Stufe und bleibt bestehen. Jede
      Liga hat eine feste Gegner-Aufstellung aus 3 Karten (eine pro Runde),
      die mit steigender Liga immer stärker wird (siehe `LEAGUES` in
      `js/quartett.js`). Im Online-Modus kann jede und jeder gegen jeden
