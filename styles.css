@@ -184,6 +184,7 @@ button {
   white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
+  color: var(--text);
   transition: transform 0.1s, filter 0.15s;
 }
 .suggestion-like-btn:hover {
