@@ -57,7 +57,7 @@ const CARD_ABILITIES = {
   },
   rohde: {
     name: "Werkstattwunder",
-    description: "Ganz nach dem Motto \"Uns wurde heute einer ausgegeben. Es wahr schön.\" bekommst du in Rohdes eigener Runde egal ob Sieg oder Niederlage einen Klon der gegnerischen Karte, sofern sie eine Bronze Karte ist.",
+    description: "Ganz nach dem Motto \"Uns wurde heute einer ausgegeben. Es wahr schön.\" bekommst du in Rohdes eigener Runde, wenn du verlierst, immer einen Klon der gegnerischen Karte.",
   },
   baumann: {
     name: "Heikifizierung",
@@ -69,7 +69,7 @@ const CARD_ABILITIES = {
   },
   "bunse-kraemer": {
     name: "Schattenfürstin",
-    description: "Elkes dunkle Schattenaura raubt jegliche Freude. setzt die Gegenseite einen Joker ein, verliert sie die Runde (und der Joke downgradet dennoch).",
+    description: "Elkes dunkle Schattenaura raubt jegliche Freude. setzt die Gegenseite einen Joker ein, verliert sie die Runde (und der Joker downgradet dennoch).",
   },
   althoff: {
     name: "Weltmeisterschaft",
@@ -109,7 +109,9 @@ function abilityDef(cardId) {
 // Seiten dieselben Werte verwenden statt unabhaengig verschiedene zu wuerfeln.
 function buildAbilityContext(lineupCards, activatedCardIds) {
   const active = activatedCardIds.filter((id) => lineupCards.some((c) => c.id === id));
-  const context = { active, baumannReplacements: {} };
+  // castelotUsed: Poolbusiness darf pro Spiel nur einmal den Tausch/Behalten-
+  // Entscheid bei einer Niederlage an sich reissen, nicht jede Runde erneut.
+  const context = { active, baumannReplacements: {}, castelotUsed: false };
   if (active.includes("baumann")) {
     const upgradeTo = { bronze: "silver", silver: "gold", gold: "elite" };
     lineupCards.forEach((card) => {
@@ -223,7 +225,7 @@ function applyRoundWinnerOverride(statKey, naturalWinnerSide, myCard, myContext,
 function applyRoundAbilitySideEffects(state, round, myContext) {
   let changed = false;
   if (round.card && !round.card.isJoker && round.card.id === "rohde" && myContext.active.includes("rohde")) {
-    if (round.opponentCard && !round.opponentCard.isJoker && round.opponentCard.rarity === "bronze") {
+    if (round.winnerSide === "cpu" && round.opponentCard && !round.opponentCard.isJoker) {
       addCardToCollection(state, round.opponentCard.id);
       changed = true;
     }
@@ -269,7 +271,11 @@ function applyMatchAbilitySideEffects(state, matchResult, myContext) {
 // jeweils vertauscht sind.
 function onlineDecisionMakerIsMe(winnerSide, myContext, opponentContext) {
   if (winnerSide === "player") return !opponentContext.active.includes("castelot");
-  if (winnerSide === "cpu") return myContext.active.includes("castelot");
+  if (winnerSide === "cpu") {
+    const iOverride = myContext.active.includes("castelot") && !myContext.castelotUsed;
+    if (iOverride) myContext.castelotUsed = true;
+    return iOverride;
+  }
   return false; // draw - keine Entscheidung noetig
 }
 

@@ -165,10 +165,10 @@ function canSellBundle(state, cardId, qty) {
   const owned = state.ownedCards[cardId] || 0;
   if (owned < qty) return false;
   const remaining = owned - qty;
-  const simulatedOwnedCards = { ...state.ownedCards };
-  if (remaining <= 0) delete simulatedOwnedCards[cardId];
-  else simulatedOwnedCards[cardId] = remaining;
-  const simulated = { ownedCards: simulatedOwnedCards, jokers: state.jokers };
+  // Von jeder Karte, die man besitzt, muss immer mindestens ein Exemplar
+  // bleiben - verkaufen geht also nur, wenn man mindestens 2 davon hat.
+  if (remaining < 1) return false;
+  const simulated = { ownedCards: { ...state.ownedCards, [cardId]: remaining }, jokers: state.jokers };
   return lineupCandidateItems(simulated).length >= MIN_COLLECTION_SIZE;
 }
 

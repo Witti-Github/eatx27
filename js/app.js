@@ -886,7 +886,7 @@ function renderCollection(viewState) {
                   ${renderCardTile(card, { count })}
                   ${hasAbility ? `<div class="ability-indicator">⚡ ${expanded ? "Fähigkeit verbergen" : "Fähigkeit anzeigen"}</div>` : ""}
                 </div>
-                ${readOnly ? "" : renderSellButtons(id, card, count, total)}
+                ${readOnly ? "" : renderSellButtons(id, card, count)}
                 ${!readOnly && expanded ? renderAbilityButton(id) : ""}
               </div>
             `;
@@ -916,11 +916,11 @@ function toggleAbilityDisplay(cardId) {
   render();
 }
 
-function renderSellButtons(cardId, card, count, total) {
+function renderSellButtons(cardId, card, count) {
   const prices = SELL_BUNDLES[card.rarity];
   const buttons = SELL_BUNDLE_SIZES.filter((qty) => count >= qty)
     .map((qty) => {
-      const enabled = total - qty >= MIN_COLLECTION_SIZE;
+      const enabled = canSellBundle(state, cardId, qty);
       return `
         <button class="btn btn-sell ${enabled ? "" : "btn-disabled"}" data-action="sell" data-card="${cardId}" data-qty="${qty}" ${
         enabled ? "" : "disabled"
@@ -1609,7 +1609,8 @@ function finishLostRound(round, playerCard, opponentCard) {
     round.stage = "result";
     return round;
   }
-  if (activeAbilityContext.active.includes("castelot")) {
+  if (activeAbilityContext.active.includes("castelot") && !activeAbilityContext.castelotUsed) {
+    activeAbilityContext.castelotUsed = true;
     round.stage = "player-decision";
     round.decidedByPlayer = true;
     return round;
