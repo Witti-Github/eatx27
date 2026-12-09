@@ -43,7 +43,7 @@ function onlineLeaveMatch() {
   onlineMatch = null;
 }
 
-function onlineSearchForMatch(lineupCardIds, onUpdate) {
+function onlineSearchForMatch(lineupCardIds, abilityContext, onUpdate) {
   onlineOnUpdate = onUpdate;
   onlineCancelSearch();
   onlineLeaveMatch();
@@ -62,11 +62,11 @@ function onlineSearchForMatch(lineupCardIds, onUpdate) {
         event: "accept",
         payload: { to: payload.from, from: accountId, matchId: payload.matchId, fromName: getAccountName() },
       });
-      beginMatch(payload.matchId, payload.from, lineupCardIds, payload.fromName);
+      beginMatch(payload.matchId, payload.from, lineupCardIds, abilityContext, payload.fromName);
     })
     .on("broadcast", { event: "accept" }, ({ payload }) => {
       if (payload.to !== accountId || onlineMatch) return;
-      beginMatch(payload.matchId, payload.from, lineupCardIds, payload.fromName);
+      beginMatch(payload.matchId, payload.from, lineupCardIds, abilityContext, payload.fromName);
     })
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -96,7 +96,7 @@ function tryProposeMatch(channel, lineupCardIds) {
   }, 4000);
 }
 
-function beginMatch(matchId, opponentId, myLineup, opponentName) {
+function beginMatch(matchId, opponentId, myLineup, abilityContext, opponentName) {
   clearTimeout(proposeTimer);
   clearInterval(searchRetryInterval);
   proposedTo = null;
@@ -116,6 +116,8 @@ function beginMatch(matchId, opponentId, myLineup, opponentName) {
     opponentId,
     opponentName: opponentName || null,
     myLineup,
+    activeAbilityContext: abilityContext || EMPTY_ABILITY_CONTEXT,
+    opponentAbilityContext: EMPTY_ABILITY_CONTEXT,
     opponentLineup: null,
     chooserSchedule: amHost ? [Math.random() < 0.5, Math.random() < 0.5, Math.random() < 0.5] : null,
     roundIndex: 0,
@@ -155,6 +157,7 @@ function beginMatch(matchId, opponentId, myLineup, opponentName) {
       if (entries[0].chooserSchedule && !onlineMatch.chooserSchedule) {
         onlineMatch.chooserSchedule = entries[0].chooserSchedule;
       }
+      onlineMatch.opponentAbilityContext = entries[0].abilityContext || EMPTY_ABILITY_CONTEXT;
       maybeStartOnlineRounds();
     })
     .on("broadcast", { event: "statPick" }, ({ payload }) => {
@@ -176,7 +179,7 @@ function beginMatch(matchId, opponentId, myLineup, opponentName) {
     .subscribe((status) => {
       if (status === "SUBSCRIBED" && onlineMatch) {
         const cards = myLineup.map((id) => resolveLineupCard(state, id));
-        channel.track({ cards, chooserSchedule: onlineMatch.chooserSchedule });
+        channel.track({ cards, chooserSchedule: onlineMatch.chooserSchedule, abilityContext: onlineMatch.activeAbilityContext });
       }
     });
 }
@@ -234,7 +237,7 @@ function resolveStatForOnlineRound(statKey) {
   const r = onlineMatch.currentRound;
   const myCard = r.card;
   const opponentCard = r.opponentCard;
-  const resolved = resolveRoundStat(myCard, opponentCard, statKey);
+  const resolved = resolveRoundStat(myCard, opponentCard, statKey, onlineMatch.activeAbilityContext, onlineMatch.opponentAbilityContext);
   Object.assign(r, resolved);
 
   if (r.winnerSide === "player") {
@@ -248,6 +251,7 @@ function resolveStatForOnlineRound(statKey) {
     r.stage = "result";
   }
   saveState(state);
+  applyRoundAbilitySideEffects(state, r, onlineMatch.activeAbilityContext);
 
   if (r.stage === "opponent-decision" && onlineMatch.roundIndex in onlineMatch.pendingDecisions) {
     const decision = onlineMatch.pendingDecisions[onlineMatch.roundIndex];
@@ -294,6 +298,7 @@ function applyOnlineDecisionLocally(decision) {
     else state.stats.cardsLost += 1;
     saveState(state);
   }
+  applyDecisionAbilitySideEffects(state, r, onlineMatch.activeAbilityContext);
   r.stage = "result";
   onlineEmitUpdate();
 }
@@ -303,7 +308,9 @@ function advanceOnlineRound() {
   onlineMatch.roundIndex += 1;
   onlineMatch.currentRound = null;
   if (onlineMatch.roundIndex >= 3) {
-    onlineMatch.matchSummary = finalizeMatchResult(state, onlineMatch.completedRounds, MATCH_WIN_REWARD_ONLINE);
+    const reward = abilityAdjustedWinReward(MATCH_WIN_REWARD_ONLINE, onlineMatch.activeAbilityContext);
+    onlineMatch.matchSummary = finalizeMatchResult(state, onlineMatch.completedRounds, reward);
+    applyMatchAbilitySideEffects(state, onlineMatch.matchSummary.matchResult, onlineMatch.activeAbilityContext);
   } else {
     startOnlineRound();
   }

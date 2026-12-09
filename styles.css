@@ -1,13 +1,20 @@
 :root {
-  --bg: #0b1021;
+  --bg: #0a0e1f;
   --bg-panel: #141b35;
   --bg-panel-2: #1b2347;
+  --bg-panel-3: #232c58;
   --gold: #d9b24c;
+  --gold-bright: #f3cf72;
+  --accent: #6c7bff;
   --text: #eef1fb;
   --text-muted: #9aa3c7;
   --win: #3ec27a;
   --draw: #e0c341;
   --loss: #e05858;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -16,10 +23,15 @@
 
 body {
   margin: 0;
-  background: radial-gradient(circle at top, #1a2550 0%, var(--bg) 60%);
+  background: radial-gradient(circle at top, #1c2654 0%, #101631 45%, var(--bg) 100%);
   color: var(--text);
   font-family: "Segoe UI", Roboto, Arial, sans-serif;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
 }
 
 #app {
@@ -50,11 +62,22 @@ body {
 }
 
 .coins {
-  background: var(--bg-panel-2);
+  background: linear-gradient(135deg, var(--bg-panel-2), var(--bg-panel-3));
   border: 1px solid var(--gold);
   border-radius: 999px;
   padding: 8px 16px;
   font-size: 15px;
+  box-shadow: var(--shadow-soft);
+}
+.coins-clickable {
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+.coins-clickable:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.15);
+  box-shadow: 0 0 0 2px var(--gold-bright), var(--shadow-soft);
 }
 
 .account-name {
@@ -131,26 +154,30 @@ body {
   border: 1px solid transparent;
   color: var(--text-muted);
   padding: 10px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 14px;
   transition: all 0.15s;
 }
 .tab:hover {
   color: var(--text);
+  transform: translateY(-1px);
 }
 .tab.active {
-  background: var(--bg-panel-2);
+  background: linear-gradient(135deg, var(--bg-panel-2), var(--bg-panel-3));
   border-color: var(--gold);
-  color: var(--gold);
+  color: var(--gold-bright);
   font-weight: 600;
+  box-shadow: 0 0 0 1px rgba(217, 178, 76, 0.25), var(--shadow-soft);
 }
 
 .card-panel {
-  background: var(--bg-panel);
-  border-radius: 16px;
+  background: linear-gradient(160deg, var(--bg-panel), var(--bg-panel-2));
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius);
   padding: 24px;
   margin-bottom: 20px;
+  box-shadow: var(--shadow-soft);
 }
 
 h2 {
@@ -169,22 +196,30 @@ h2 {
   color: var(--text);
   border: 1px solid var(--gold);
   padding: 12px 20px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 15px;
   font-weight: 600;
+  transition: transform 0.12s, filter 0.12s, box-shadow 0.12s;
 }
 .btn:hover:not(:disabled) {
   filter: brightness(1.15);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-soft);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0);
 }
 .btn-primary {
-  background: linear-gradient(135deg, var(--gold), #b9872f);
+  background: linear-gradient(135deg, var(--gold-bright), #b9872f);
   color: #1a1304;
+  box-shadow: 0 6px 18px rgba(217, 178, 76, 0.25);
 }
 .btn-disabled,
 .btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+  transform: none !important;
 }
 .btn-sell {
   margin-top: 8px;
@@ -199,10 +234,19 @@ h2 {
   gap: 12px;
 }
 .stat-box {
-  background: var(--bg-panel);
+  background: linear-gradient(160deg, var(--bg-panel), var(--bg-panel-2));
+  border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 12px;
   padding: 16px;
   text-align: center;
+  transition: transform 0.15s;
+}
+.stat-box:hover {
+  transform: translateY(-2px);
+}
+.stat-box-streak {
+  border-color: var(--loss);
+  box-shadow: 0 0 16px rgba(224, 88, 88, 0.25);
 }
 .stat-value {
   font-size: 22px;
@@ -413,6 +457,12 @@ h2 {
   overflow: hidden;
   border: 2px solid var(--rarity-color, var(--gold));
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.lineup-pick:hover .card-tile,
+.card-grid .card-tile:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 14px var(--rarity-color, var(--gold));
 }
 .card-tile img {
   width: 100%;
@@ -603,6 +653,158 @@ h2 {
 .decision-buttons .btn {
   width: 100%;
   max-width: 320px;
+}
+
+/* ------------------------------------------------------------ FAEHIGKEITEN */
+.ability-box {
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(108, 123, 255, 0.08);
+  border: 1px solid rgba(108, 123, 255, 0.3);
+  border-radius: var(--radius-sm);
+}
+.ability-name {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.ability-charge {
+  color: var(--win);
+  font-weight: 700;
+}
+.ability-desc {
+  margin: 0 0 8px;
+}
+.btn-ability {
+  width: 100%;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-color: var(--accent);
+}
+.ability-activation-box {
+  margin: 16px 0;
+  padding: 14px;
+  background: rgba(108, 123, 255, 0.08);
+  border: 1px solid rgba(108, 123, 255, 0.3);
+  border-radius: var(--radius-sm);
+}
+.ability-activation-box h3 {
+  margin-top: 0;
+}
+.ability-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.ability-toggle input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------- STREAKS */
+.streak-callout {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  text-shadow: 0 0 12px rgba(217, 178, 76, 0.4);
+}
+.streak-flame {
+  color: #ff9b3d;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+/* --------------------------------------------------------------- GAMBLING */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 18, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+  animation: fadeIn 0.15s ease;
+}
+.modal-panel {
+  position: relative;
+  max-width: 440px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: modalPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes modalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--gold);
+  color: var(--text);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+.gambling-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.gambling-tabs .tab {
+  flex: 1;
+}
+.gambling-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gambling-result {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+.gambling-payout {
+  font-size: 26px;
+  font-weight: 800;
+  margin: 4px 0 0;
+}
+.roulette-bet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.select-input {
+  background: var(--bg-panel-2);
+  border: 1px solid var(--gold);
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  flex: 1;
+}
+.stake-input {
+  margin: 0;
+  flex: 1;
 }
 
 @media (max-width: 480px) {

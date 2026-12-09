@@ -63,13 +63,15 @@ function decideCpuStatPick(card) {
   return STAT_KEYS.reduce((best, key) => (card.stats[key] > card.stats[best] ? key : best), STAT_KEYS[0]);
 }
 
-function resolveRoundStat(playerCard, opponentCard, statKey) {
-  const playerValue = playerCard.stats[statKey];
-  const opponentValue = opponentCard.stats[statKey];
-  let winnerSide;
-  if (playerValue > opponentValue) winnerSide = "player";
-  else if (playerValue < opponentValue) winnerSide = "cpu";
-  else winnerSide = "draw";
+function resolveRoundStat(playerCard, opponentCard, statKey, myContext = EMPTY_ABILITY_CONTEXT, opponentContext = EMPTY_ABILITY_CONTEXT) {
+  const adjusted = applyRoundCardAdjustments(playerCard, myContext, opponentCard, opponentContext);
+  const playerValue = adjusted.myCard.stats[statKey];
+  const opponentValue = adjusted.opponentCard.stats[statKey];
+  let naturalWinnerSide;
+  if (playerValue > opponentValue) naturalWinnerSide = "player";
+  else if (playerValue < opponentValue) naturalWinnerSide = "cpu";
+  else naturalWinnerSide = "draw";
+  const winnerSide = applyRoundWinnerOverride(statKey, naturalWinnerSide, playerCard, myContext, opponentCard, opponentContext);
   return { statKey, playerValue, opponentValue, winnerSide };
 }
 
@@ -85,7 +87,7 @@ function decideCpuSwap(playerCard, opponentCard, state, round) {
 // Wendet das Ergebnis EINER Runde auf Sammlung/Statistik an. Muenzen gibt es
 // nicht pro Runde, sondern nur einmalig bei einem Gesamtsieg (siehe
 // finalizeMatchResult).
-function applyRoundEffects(state, round) {
+function applyRoundEffects(state, round, myContext = EMPTY_ABILITY_CONTEXT) {
   if (round.winnerSide === "player") {
     state.stats.roundsWon += 1;
   } else if (round.winnerSide === "cpu") {
@@ -100,7 +102,14 @@ function applyRoundEffects(state, round) {
     else state.stats.cardsLost += 1;
   }
   saveState(state);
+  applyRoundAbilitySideEffects(state, round, myContext);
+  applyDecisionAbilitySideEffects(state, round, myContext);
 }
+
+// Winstreak-Meilensteine: bei genau diesen Serienlaengen (in Folge
+// gewonnene Spiele) gibt es einmalig einen Joker der angegebenen Stufe
+// geschenkt - "usw." wird hier als Verdopplung ab 20 fortgesetzt.
+const STREAK_MILESTONE_TIER = { 5: "bronze", 10: "silver", 20: "gold", 40: "elite", 80: "elite", 160: "elite" };
 
 // Wertet ein komplettes Spiel (3 Runden) aus: Muenzen nur bei Gesamtsieg.
 // winReward wird vom Aufrufer uebergeben, da Einzelspieler- und Online-Siege
@@ -114,13 +123,24 @@ function finalizeMatchResult(state, rounds, winReward) {
   else matchResult = "draw";
 
   state.stats.matchesPlayed += 1;
+  let streakReward = null;
   if (matchResult === "win") {
     state.stats.matchWins += 1;
     state.coins += winReward;
     state.stats.coinsEarnedTotal += winReward;
-  } else if (matchResult === "draw") state.stats.matchDraws += 1;
-  else state.stats.matchLosses += 1;
+    state.stats.currentStreak = (state.stats.currentStreak || 0) + 1;
+    state.stats.bestStreak = Math.max(state.stats.bestStreak || 0, state.stats.currentStreak);
+    const tier = STREAK_MILESTONE_TIER[state.stats.currentStreak];
+    if (tier) {
+      state.jokers.push(createJokerInstance(STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)], tier));
+      streakReward = { streak: state.stats.currentStreak, tier };
+    }
+  } else {
+    if (matchResult === "draw") state.stats.matchDraws += 1;
+    else state.stats.matchLosses += 1;
+    state.stats.currentStreak = 0;
+  }
   saveState(state);
 
-  return { playerWins, cpuWins, matchResult, winReward };
+  return { playerWins, cpuWins, matchResult, winReward, currentStreak: state.stats.currentStreak, streakReward };
 }

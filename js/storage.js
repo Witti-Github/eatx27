@@ -6,9 +6,10 @@ const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
 const DAILY_BONUS_AMOUNT = 100;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
-const MATCH_WIN_REWARD_LOCAL = 25;
-const MATCH_WIN_REWARD_ONLINE = 45;
+const MATCH_WIN_REWARD_LOCAL = 45;
+const MATCH_WIN_REWARD_ONLINE = 75;
 const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
+const ABILITY_COST = 50; // Preis, um fuer eine Karte eine Faehigkeits-Ladung zu kaufen
 
 // Vier Pack-Stufen, je teurer desto bessere Ziehungswahrscheinlichkeiten
 // (muessen pro Pack in Summe 1 ergeben).
@@ -43,6 +44,7 @@ function createDefaultState() {
     jokers: [], // Joker-Instanzen ({ id, category, tier }) - zaehlen nicht zur Mindestsammlungsgroesse
     leagueIndex: 0,
     lastDailyBonusDate: null,
+    abilityCharges: {}, // { cardId: Anzahl gekaufter, noch nicht verbrauchter Faehigkeits-Ladungen }
     stats: {
       packsOpened: 0,
       matchesPlayed: 0,
@@ -55,6 +57,8 @@ function createDefaultState() {
       cardsWon: 0,
       cardsLost: 0,
       coinsEarnedTotal: STARTING_COINS,
+      currentStreak: 0,
+      bestStreak: 0,
     },
   };
 }
@@ -71,6 +75,7 @@ function loadState() {
     parsed.ownedCards = parsed.ownedCards || {};
     parsed.jokers = parsed.jokers || [];
     parsed.leagueIndex = parsed.leagueIndex || 0;
+    parsed.abilityCharges = parsed.abilityCharges || {};
     parsed.stats = { ...createDefaultState().stats, ...(parsed.stats || {}) };
     return parsed;
   } catch (e) {
@@ -130,6 +135,30 @@ function canSellBundle(state, cardId, qty) {
   const owned = state.ownedCards[cardId] || 0;
   if (owned < qty) return false;
   return totalCardCount(state) - qty >= MIN_COLLECTION_SIZE;
+}
+
+function abilityChargeCount(state, cardId) {
+  return state.abilityCharges[cardId] || 0;
+}
+
+function canBuyAbility(state, cardId) {
+  return !!CARD_ABILITIES[cardId] && (state.ownedCards[cardId] || 0) > 0 && state.coins >= ABILITY_COST;
+}
+
+function buyAbility(state, cardId) {
+  if (!canBuyAbility(state, cardId)) return false;
+  state.coins -= ABILITY_COST;
+  state.abilityCharges[cardId] = abilityChargeCount(state, cardId) + 1;
+  saveState(state);
+  return true;
+}
+
+function consumeAbilityCharge(state, cardId) {
+  const remaining = abilityChargeCount(state, cardId);
+  if (remaining <= 0) return false;
+  if (remaining <= 1) delete state.abilityCharges[cardId];
+  else state.abilityCharges[cardId] = remaining - 1;
+  return true;
 }
 
 function sellCardBundle(state, cardId, qty) {

@@ -21,6 +21,8 @@ let matchRoundIndex = 0;
 let completedRounds = []; // abgeschlossene Rundenobjekte
 let currentRound = null; // { cardId, stage, statKey?, opponentCard?, playerValue?, opponentValue?, winnerSide?, decision? }
 let matchSummary = null; // { playerWins, cpuWins, matchResult } nach 3 Runden
+let abilitySelection = []; // beim Aufstellen (Einzelspieler) angehakte Faehigkeits-Karten-IDs
+let activeAbilityContext = EMPTY_ABILITY_CONTEXT; // fuer das laufende Einzelspieler-Match
 
 // Kategorie-Auswahl-Countdown: wer waehlen darf, hat 10 Sekunden Zeit, sonst
 // wird automatisch eine zufaellige Kategorie gewaehlt. Gilt fuer Einzelspieler
@@ -57,7 +59,17 @@ function randomStatKey() {
 
 // Online-PvP-Flow (Supabase Realtime)
 let onlineLineupSelection = [];
+let onlineAbilitySelection = []; // beim Aufstellen (Online) angehakte Faehigkeits-Karten-IDs
 let onlineStatus = "idle"; // idle | searching
+
+// Gluecksspiel (Lose + Roulette) - per Klick auf die Muenzenanzeige erreichbar
+let gamblingOpen = false;
+let gamblingTab = "lottery"; // lottery | roulette
+let lastLotteryResult = null;
+let rouletteBetType = "color"; // number | color | parity
+let rouletteBetValue = "red";
+let rouletteStake = 50;
+let lastRouletteResult = null;
 
 // Konto/Name (Supabase) + Rangliste
 let accountGateDone = !!getAccountName();
@@ -95,6 +107,7 @@ function render() {
     ${renderTopBar()}
     ${renderNav()}
     <main class="screen">${renderScreen()}</main>
+    ${gamblingOpen ? renderGamblingModal() : ""}
   `;
   wireEvents();
 }
@@ -105,8 +118,104 @@ function renderTopBar() {
     <header class="topbar">
       <div class="brand">EA TX 27</div>
       <div class="account-name">👤 ${escapeHtml(name)} <button class="link-btn" data-action="switch-account">wechseln</button></div>
-      <div class="coins">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</div>
+      <button class="coins coins-clickable" data-action="open-gambling" title="Münzen verzocken">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</button>
     </header>
+  `;
+}
+
+// ---------------------------------------------------------------- GAMBLING
+function renderGamblingModal() {
+  return `
+    <div class="modal-overlay" data-action="close-gambling">
+      <div class="modal-panel card-panel" data-stop-propagation="true">
+        <button class="modal-close" data-action="close-gambling">&times;</button>
+        <h2>Münzen verzocken 🎲</h2>
+        <p class="muted">Du hast <strong>${fmt(state.coins)}</strong> \u{1FA99}.</p>
+        <div class="gambling-tabs">
+          <button class="tab ${gamblingTab === "lottery" ? "active" : ""}" data-action="gambling-tab" data-tab="lottery">🎟️ Lose</button>
+          <button class="tab ${gamblingTab === "roulette" ? "active" : ""}" data-action="gambling-tab" data-tab="roulette">🎡 Roulette</button>
+        </div>
+        ${gamblingTab === "lottery" ? renderLotteryTab() : renderRouletteTab()}
+      </div>
+    </div>
+  `;
+}
+
+function renderLotteryTab() {
+  return `
+    <section class="gambling-section">
+      <p class="muted small">Ein Los kostet ${LOTTERY_TICKET_COST} \u{1FA99} und bringt zwischen 0 und 1000 \u{1FA99} - meistens wenig, ganz selten richtig viel.</p>
+      <button class="btn btn-primary" data-action="buy-lottery-ticket" ${state.coins >= LOTTERY_TICKET_COST ? "" : "disabled"}>
+        Los kaufen (${LOTTERY_TICKET_COST} \u{1FA99})
+      </button>
+      ${
+        lastLotteryResult
+          ? `<div class="gambling-result ${lastLotteryResult.payout >= LOTTERY_TICKET_COST ? "result-win" : "result-loss"}">
+              <p class="muted small">Dein Los:</p>
+              <p class="gambling-payout">+${fmt(lastLotteryResult.payout)} \u{1FA99}</p>
+            </div>`
+          : ""
+      }
+    </section>
+  `;
+}
+
+function renderRouletteTab() {
+  return `
+    <section class="gambling-section">
+      <p class="muted small">Setze auf eine Zahl (0-36, zahlt 36-fach), eine Farbe oder Gerade/Ungerade (zahlt je 2-fach) - wie beim echten Roulette.</p>
+      <div class="roulette-bet-row">
+        <select class="select-input" data-action="roulette-bet-type">
+          <option value="color" ${rouletteBetType === "color" ? "selected" : ""}>Farbe</option>
+          <option value="parity" ${rouletteBetType === "parity" ? "selected" : ""}>Gerade/Ungerade</option>
+          <option value="number" ${rouletteBetType === "number" ? "selected" : ""}>Zahl (0-36)</option>
+        </select>
+        ${renderRouletteBetValuePicker()}
+      </div>
+      <div class="roulette-bet-row">
+        <label class="muted small">Einsatz:</label>
+        <input type="number" class="text-input stake-input" min="1" max="${state.coins}" value="${rouletteStake}" data-action="roulette-stake" />
+      </div>
+      <button class="btn btn-primary" data-action="spin-roulette" ${rouletteStake > 0 && rouletteStake <= state.coins ? "" : "disabled"}>
+        Drehen!
+      </button>
+      ${
+        lastRouletteResult
+          ? `<div class="gambling-result ${lastRouletteResult.won ? "result-win" : "result-loss"}">
+              <p class="muted small">Die Kugel fällt auf <strong>${lastRouletteResult.resultNumber}</strong> (${rouletteColorLabel(lastRouletteResult.resultColor)})</p>
+              <p class="gambling-payout">${lastRouletteResult.won ? `+${fmt(lastRouletteResult.payout)}` : `-${fmt(lastRouletteResult.stake)}`} \u{1FA99}</p>
+            </div>`
+          : ""
+      }
+    </section>
+  `;
+}
+
+function rouletteColorLabel(color) {
+  return color === "red" ? "Rot" : color === "black" ? "Schwarz" : "Grün";
+}
+
+function renderRouletteBetValuePicker() {
+  if (rouletteBetType === "color") {
+    return `
+      <select class="select-input" data-action="roulette-bet-value">
+        <option value="red" ${rouletteBetValue === "red" ? "selected" : ""}>Rot</option>
+        <option value="black" ${rouletteBetValue === "black" ? "selected" : ""}>Schwarz</option>
+      </select>
+    `;
+  }
+  if (rouletteBetType === "parity") {
+    return `
+      <select class="select-input" data-action="roulette-bet-value">
+        <option value="even" ${rouletteBetValue === "even" ? "selected" : ""}>Gerade</option>
+        <option value="odd" ${rouletteBetValue === "odd" ? "selected" : ""}>Ungerade</option>
+      </select>
+    `;
+  }
+  return `
+    <select class="select-input" data-action="roulette-bet-value">
+      ${Array.from({ length: 37 }, (_, n) => `<option value="${n}" ${Number(rouletteBetValue) === n ? "selected" : ""}>${n}</option>`).join("")}
+    </select>
   `;
 }
 
@@ -184,6 +293,7 @@ function renderDashboard() {
       <div class="stat-box"><div class="stat-value">${s.packsOpened}</div><div class="stat-label">Packs geöffnet</div></div>
       <div class="stat-box"><div class="stat-value">${s.matchesPlayed}</div><div class="stat-label">Spiele</div></div>
       <div class="stat-box"><div class="stat-value">${s.matchWins}-${s.matchDraws}-${s.matchLosses}</div><div class="stat-label">Spiele S-U-N</div></div>
+      <div class="stat-box ${s.currentStreak >= 3 ? "stat-box-streak" : ""}"><div class="stat-value">${s.currentStreak >= 3 ? "🔥 " : ""}${s.currentStreak}</div><div class="stat-label">Aktuelle Siegesserie</div></div>
       <div class="stat-box"><div class="stat-value">${s.cardsWon}</div><div class="stat-label">Karten gewonnen</div></div>
       <div class="stat-box"><div class="stat-value">${s.cardsLost}</div><div class="stat-label">Karten verloren</div></div>
       <div class="stat-box"><div class="stat-value">${fmt(s.coinsEarnedTotal)}</div><div class="stat-label">Münzen verdient (gesamt)</div></div>
@@ -321,6 +431,7 @@ function renderCollection() {
                 <div class="collection-item">
                   ${renderCardTile(card, { count })}
                   ${renderSellButtons(id, card, count, total)}
+                  ${renderAbilityButton(id)}
                 </div>
               `;
             })
@@ -363,6 +474,22 @@ function renderSellButtons(cardId, card, count, total) {
   return buttons ? `<div class="sell-buttons">${buttons}</div>` : "";
 }
 
+function renderAbilityButton(cardId) {
+  const def = abilityDef(cardId);
+  if (!def) return "";
+  const charges = abilityChargeCount(state, cardId);
+  const canBuy = canBuyAbility(state, cardId);
+  return `
+    <div class="ability-box">
+      <p class="ability-name">⚡ ${escapeHtml(def.name)}${charges > 0 ? ` <span class="ability-charge">x${charges} bereit</span>` : ""}</p>
+      <p class="muted small ability-desc">${escapeHtml(def.description)}</p>
+      <button class="btn btn-ability ${canBuy ? "" : "btn-disabled"}" data-action="buy-ability" data-card="${cardId}" ${canBuy ? "" : "disabled"}>
+        Fähigkeit kaufen (${ABILITY_COST} \u{1FA99})
+      </button>
+    </div>
+  `;
+}
+
 // ---------------------------------------------------------------- QUARTETT
 function renderQuartett() {
   if (matchSummary) return renderMatchSummary();
@@ -400,12 +527,39 @@ function renderLineupPicker() {
           })
           .join("")}
       </div>
+      ${renderAbilityActivationPicker(lineupSelection, abilitySelection, "toggle-ability-selection")}
       <button class="btn btn-primary ${lineupSelection.length === 3 ? "" : "btn-disabled"}" data-action="start-match" ${
     lineupSelection.length === 3 ? "" : "disabled"
   }>
         Spiel starten
       </button>
     </section>
+  `;
+}
+
+// Zeigt fuer jede in der Aufstellung gewaehlte Karte mit noch nicht
+// verbrauchter Faehigkeits-Ladung eine Checkbox zum Aktivieren fuer DIESES
+// Spiel - gilt gleichermassen fuer Einzelspieler und Online (actionName
+// unterscheidet nur das Event).
+function renderAbilityActivationPicker(selection, activatedSelection, actionName) {
+  const eligible = selection.filter((id) => !isJokerId(id) && abilityDef(id) && abilityChargeCount(state, id) > 0);
+  if (eligible.length === 0) return "";
+  return `
+    <div class="ability-activation-box">
+      <h3>Fähigkeiten für dieses Spiel einsetzen</h3>
+      ${eligible
+        .map((id) => {
+          const def = abilityDef(id);
+          const checked = activatedSelection.includes(id);
+          return `
+            <label class="ability-toggle">
+              <input type="checkbox" data-action="${actionName}" data-card="${id}" ${checked ? "checked" : ""} />
+              <span><strong>${escapeHtml(CARDS_BY_ID[id].name)} – ${escapeHtml(def.name)}</strong> (verbraucht 1 Ladung, ${abilityChargeCount(state, id)} übrig)<br/><span class="muted small">${escapeHtml(def.description)}</span></span>
+            </label>
+          `;
+        })
+        .join("")}
+    </div>
   `;
 }
 
@@ -499,6 +653,16 @@ function renderSwapOutcomeText(r) {
     : '<p class="muted">Die Gegnerin hat sich entschieden, keine Karte zu tauschen.</p>';
 }
 
+function renderStreakCallout(s) {
+  if (s.streakReward) {
+    return `<p class="streak-callout">🔥 ${s.streakReward.streak}er Siegesserie! Belohnung: ${JOKER_TIER_LABEL[s.streakReward.tier]}-Joker 🃏</p>`;
+  }
+  if (s.currentStreak >= 3) {
+    return `<p class="streak-callout">🔥 Siegesserie: ${s.currentStreak}</p>`;
+  }
+  return "";
+}
+
 function renderMatchSummary() {
   const s = matchSummary;
   const resultLabel = s.matchResult === "win" ? "Spiel gewonnen!" : s.matchResult === "draw" ? "Unentschieden" : "Spiel verloren";
@@ -508,6 +672,7 @@ function renderMatchSummary() {
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
       ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}
+      ${renderStreakCallout(s)}
       <button class="btn btn-primary" data-action="new-match">Neues Spiel</button>
     </section>
   `;
@@ -554,6 +719,7 @@ function renderOnlineLineupPicker() {
           })
           .join("")}
       </div>
+      ${renderAbilityActivationPicker(onlineLineupSelection, onlineAbilitySelection, "toggle-online-ability-selection")}
       <button class="btn btn-primary ${onlineLineupSelection.length === 3 ? "" : "btn-disabled"}" data-action="start-online-search" ${
     onlineLineupSelection.length === 3 ? "" : "disabled"
   }>
@@ -704,6 +870,7 @@ function renderOnlineSummary() {
       <h2>${resultLabel}</h2>
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
       ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}
+      ${renderStreakCallout(s)}
       <button class="btn btn-primary" data-action="new-online-match">Neues Online-Spiel</button>
     </section>
   `;
@@ -739,7 +906,7 @@ function renderLeaderboard() {
               return `
                 <tr class="${isMe ? "me" : ""}">
                   <td>${i + 1}</td>
-                  <td>${escapeHtml(row.name)}</td>
+                  <td>${escapeHtml(row.name)}${(s.currentStreak || 0) >= 3 ? ` <span class="streak-flame">🔥${s.currentStreak}</span>` : ""}</td>
                   <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
                 </tr>
               `;
@@ -841,14 +1008,16 @@ function freshRoundState(cardId) {
 function resolveCpuChosenRound(cardId, card, amChooser) {
   const opponentCard = drawOpponentCard(state);
   const statKey = decideCpuStatPick(opponentCard);
-  const resolved = resolveRoundStat(card, opponentCard, statKey);
+  const resolved = resolveRoundStat(card, opponentCard, statKey, activeAbilityContext);
   const round = { cardId, card, opponentCard, amChooser, statKey, ...resolved };
 
   if (round.winnerSide === "player") {
     round.stage = "player-decision";
+  } else if (round.winnerSide === "cpu") {
+    finishLostRound(round, card, opponentCard);
   } else {
-    round.decision = round.winnerSide === "cpu" ? decideCpuSwap(card, opponentCard, state, round) : null;
-    applyRoundEffects(state, round);
+    round.decision = null;
+    applyRoundEffects(state, round, activeAbilityContext);
     round.stage = "result";
   }
   return round;
@@ -858,16 +1027,29 @@ function toggleLineupCard(cardId) {
   const pos = lineupSelection.indexOf(cardId);
   if (pos !== -1) {
     lineupSelection.splice(pos, 1);
+    abilitySelection = abilitySelection.filter((id) => lineupSelection.includes(id));
   } else if (lineupSelection.length < 3) {
     lineupSelection.push(cardId);
   }
   render();
 }
 
+function toggleAbilitySelection(cardId) {
+  const pos = abilitySelection.indexOf(cardId);
+  if (pos !== -1) abilitySelection.splice(pos, 1);
+  else abilitySelection.push(cardId);
+  render();
+}
+
 function startMatch() {
   if (lineupSelection.length !== 3) return;
   matchLineup = [...lineupSelection];
+  const lineupCards = matchLineup.map((id) => resolveLineupCard(state, id));
+  activeAbilityContext = buildAbilityContext(lineupCards, abilitySelection);
+  activeAbilityContext.active.forEach((id) => consumeAbilityCharge(state, id));
+  saveState(state);
   lineupSelection = [];
+  abilitySelection = [];
   matchRoundIndex = 0;
   completedRounds = [];
   matchSummary = null;
@@ -876,18 +1058,34 @@ function startMatch() {
   render();
 }
 
+// Castelot (Poolbusiness, nur Einzelspieler): statt automatisch per CPU zu
+// entscheiden, bekommt die Person selbst die Tausch/Behalten-Entscheidung,
+// obwohl sie die Runde verloren hat.
+function finishLostRound(round, playerCard, opponentCard) {
+  if (activeAbilityContext.active.includes("castelot")) {
+    round.stage = "player-decision";
+    return round;
+  }
+  round.decision = decideCpuSwap(playerCard, opponentCard, state, round);
+  applyRoundEffects(state, round, activeAbilityContext);
+  round.stage = "result";
+  return round;
+}
+
 function selectRoundStat(statKey) {
   stopStatCountdown();
   const playerCard = currentRound.card;
   const opponentCard = drawOpponentCard(state);
-  const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
+  const resolved = resolveRoundStat(playerCard, opponentCard, statKey, activeAbilityContext);
   currentRound = { ...currentRound, opponentCard, ...resolved };
 
   if (currentRound.winnerSide === "player") {
     currentRound.stage = "player-decision";
+  } else if (currentRound.winnerSide === "cpu") {
+    finishLostRound(currentRound, playerCard, opponentCard);
   } else {
-    currentRound.decision = currentRound.winnerSide === "cpu" ? decideCpuSwap(playerCard, opponentCard, state, currentRound) : null;
-    applyRoundEffects(state, currentRound);
+    currentRound.decision = null;
+    applyRoundEffects(state, currentRound, activeAbilityContext);
     currentRound.stage = "result";
   }
   render();
@@ -896,7 +1094,7 @@ function selectRoundStat(statKey) {
 function chooseRoundDecision(decision) {
   if (decision === "swap" && wouldSwapStrandCollection(state, currentRound)) decision = "keep";
   currentRound.decision = decision;
-  applyRoundEffects(state, currentRound);
+  applyRoundEffects(state, currentRound, activeAbilityContext);
   currentRound.stage = "result";
   render();
 }
@@ -905,7 +1103,9 @@ function advanceRound() {
   completedRounds.push(currentRound);
   matchRoundIndex += 1;
   if (matchRoundIndex >= 3) {
-    matchSummary = finalizeMatchResult(state, completedRounds, MATCH_WIN_REWARD_LOCAL);
+    const reward = abilityAdjustedWinReward(MATCH_WIN_REWARD_LOCAL, activeAbilityContext);
+    matchSummary = finalizeMatchResult(state, completedRounds, reward);
+    applyMatchAbilitySideEffects(state, matchSummary.matchResult, activeAbilityContext);
     currentRound = null;
   } else {
     currentRound = freshRoundState(matchLineup[matchRoundIndex]);
@@ -920,6 +1120,7 @@ function startNewMatch() {
   matchLineup = [];
   completedRounds = [];
   matchRoundIndex = 0;
+  activeAbilityContext = EMPTY_ABILITY_CONTEXT;
   render();
 }
 
@@ -928,16 +1129,29 @@ function toggleOnlineLineupCard(cardId) {
   const pos = onlineLineupSelection.indexOf(cardId);
   if (pos !== -1) {
     onlineLineupSelection.splice(pos, 1);
+    onlineAbilitySelection = onlineAbilitySelection.filter((id) => onlineLineupSelection.includes(id));
   } else if (onlineLineupSelection.length < 3) {
     onlineLineupSelection.push(cardId);
   }
   render();
 }
 
+function toggleOnlineAbilitySelection(cardId) {
+  const pos = onlineAbilitySelection.indexOf(cardId);
+  if (pos !== -1) onlineAbilitySelection.splice(pos, 1);
+  else onlineAbilitySelection.push(cardId);
+  render();
+}
+
 function startOnlineSearch() {
   if (onlineLineupSelection.length !== 3) return;
+  const lineupCards = onlineLineupSelection.map((id) => resolveLineupCard(state, id));
+  const abilityContext = buildAbilityContext(lineupCards, onlineAbilitySelection);
+  abilityContext.active.forEach((id) => consumeAbilityCharge(state, id));
+  saveState(state);
   onlineStatus = "searching";
-  onlineSearchForMatch([...onlineLineupSelection], render);
+  onlineSearchForMatch([...onlineLineupSelection], abilityContext, render);
+  onlineAbilitySelection = [];
   render();
 }
 
@@ -956,7 +1170,53 @@ function cancelOnlineMatch() {
 function startNewOnlineMatch() {
   onlineLeaveMatch();
   onlineLineupSelection = [];
+  onlineAbilitySelection = [];
   onlineStatus = "idle";
+  render();
+}
+
+// --------------------------------------------------------- GAMBLING-STEUERUNG
+function openGambling() {
+  gamblingOpen = true;
+  lastLotteryResult = null;
+  lastRouletteResult = null;
+  render();
+}
+
+function closeGambling() {
+  gamblingOpen = false;
+  render();
+}
+
+function switchGamblingTab(tab) {
+  gamblingTab = tab;
+  render();
+}
+
+function buyLotteryTicketAction() {
+  const result = buyLotteryTicket(state);
+  if (result) lastLotteryResult = result;
+  render();
+}
+
+function setRouletteBetType(type) {
+  rouletteBetType = type;
+  rouletteBetValue = type === "color" ? "red" : type === "parity" ? "even" : "0";
+  render();
+}
+
+function setRouletteBetValue(value) {
+  rouletteBetValue = rouletteBetType === "number" ? Number(value) : value;
+}
+
+function setRouletteStake(value) {
+  const n = parseInt(value, 10);
+  rouletteStake = Number.isNaN(n) ? 0 : n;
+}
+
+function spinRouletteAction() {
+  const result = playRoulette(state, rouletteBetType, rouletteBetValue, rouletteStake);
+  if (result) lastRouletteResult = result;
   render();
 }
 
@@ -1042,8 +1302,23 @@ function wireEvents() {
     });
   });
 
+  appEl.querySelectorAll('[data-action="buy-ability"]').forEach((el) => {
+    el.addEventListener("click", () => {
+      buyAbility(state, el.dataset.card);
+      render();
+    });
+  });
+
   appEl.querySelectorAll('[data-action="toggle-lineup-card"]').forEach((el) => {
     el.addEventListener("click", () => toggleLineupCard(el.dataset.card));
+  });
+
+  appEl.querySelectorAll('[data-action="toggle-ability-selection"]').forEach((el) => {
+    el.addEventListener("change", () => toggleAbilitySelection(el.dataset.card));
+  });
+
+  appEl.querySelectorAll('[data-action="toggle-online-ability-selection"]').forEach((el) => {
+    el.addEventListener("change", () => toggleOnlineAbilitySelection(el.dataset.card));
   });
 
   const startMatchBtn = appEl.querySelector('[data-action="start-match"]');
@@ -1122,6 +1397,34 @@ function wireEvents() {
   if (switchAccountBtn) {
     switchAccountBtn.addEventListener("click", switchAccount);
   }
+
+  const openGamblingBtn = appEl.querySelector('[data-action="open-gambling"]');
+  if (openGamblingBtn) openGamblingBtn.addEventListener("click", openGambling);
+
+  appEl.querySelectorAll('[data-action="close-gambling"]').forEach((el) => {
+    el.addEventListener("click", closeGambling);
+  });
+  const modalPanel = appEl.querySelector('[data-stop-propagation="true"]');
+  if (modalPanel) modalPanel.addEventListener("click", (ev) => ev.stopPropagation());
+
+  appEl.querySelectorAll('[data-action="gambling-tab"]').forEach((el) => {
+    el.addEventListener("click", () => switchGamblingTab(el.dataset.tab));
+  });
+
+  const buyTicketBtn = appEl.querySelector('[data-action="buy-lottery-ticket"]');
+  if (buyTicketBtn) buyTicketBtn.addEventListener("click", buyLotteryTicketAction);
+
+  const betTypeSelect = appEl.querySelector('[data-action="roulette-bet-type"]');
+  if (betTypeSelect) betTypeSelect.addEventListener("change", (ev) => setRouletteBetType(ev.target.value));
+
+  const betValueSelect = appEl.querySelector('[data-action="roulette-bet-value"]');
+  if (betValueSelect) betValueSelect.addEventListener("change", (ev) => setRouletteBetValue(ev.target.value));
+
+  const stakeInput = appEl.querySelector('[data-action="roulette-stake"]');
+  if (stakeInput) stakeInput.addEventListener("input", (ev) => setRouletteStake(ev.target.value));
+
+  const spinBtn = appEl.querySelector('[data-action="spin-roulette"]');
+  if (spinBtn) spinBtn.addEventListener("click", spinRouletteAction);
 
   const reloadLeaderboardBtn = appEl.querySelector('[data-action="reload-leaderboard"]');
   if (reloadLeaderboardBtn) {

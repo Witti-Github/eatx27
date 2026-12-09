@@ -66,7 +66,7 @@ Dann im Browser öffnen: http://localhost:5173
      ändert sich. Ein Tausch, der die eigene Sammlung unter 3 verschiedene
      Karten/Joker drücken würde, ist gesperrt (Schutz davor, sich festzuspielen).
   4. Gewinnst du das Spiel (mehr Runden als die CPU, z.B. 2:1), gibt es
-     einmalig **+25 Münzen** im Einzelspieler bzw. **+45 Münzen** online. Bei
+     einmalig **+45 Münzen** im Einzelspieler bzw. **+75 Münzen** online. Bei
      Unentschieden oder Niederlage keine Münzen.
   5. Es gibt keine Ligen/Ränge: Die Gegnerkarte wird im Einzelspieler-Modus
      nach dem Durchschnitts-OVR deiner eigenen Sammlung gewichtet gezogen –
@@ -75,6 +75,26 @@ Dann im Browser öffnen: http://localhost:5173
 - **Verkaufen**: Karten können in Bundles von 1/3/5/10 gleichen Karten verkauft
   werden – je mehr auf einmal, desto besser der Preis pro Karte. Die Sammlung
   darf dabei nie unter 3 Karten (gesamt) fallen.
+- **Fähigkeiten**: Für bestimmte Karten kann man in der Sammlung für **50
+  Münzen** eine Fähigkeits-Ladung kaufen (siehe `js/abilities.js` für die
+  vollständige Liste und Effekte aller 13 Karten-Fähigkeiten). Beim
+  Zusammenstellen einer Aufstellung kann eine gekaufte Ladung für genau dieses
+  eine Spiel aktiviert werden – das verbraucht sie sofort, der Effekt gilt
+  dann für das ganze Spiel. Die meisten Effekte funktionieren in Einzelspieler
+  und Online gleichermaßen (beide Seiten berechnen sie unabhängig, aber nach
+  denselben Regeln); Castelots "Poolbusiness" (auch nach einer Niederlage
+  tauschen) funktioniert absichtlich nur im Einzelspieler.
+- **Siegesserien**: Aufeinanderfolgende Spielsiege (Einzelspieler + Online
+  zählen zusammen) bilden eine Serie – ab 3 Siegen in Folge wird sie mit einer
+  🔥-Flamme angezeigt (Dashboard, Spielende, Rangliste neben dem Namen). Bei
+  5/10/20/40/80/160 in Folge gibt es automatisch einen Joker geschenkt (Bronze
+  → Silber → Gold → Elite, je höher die Serie). Eine Niederlage oder ein
+  Unentschieden setzt die Serie zurück.
+- **Glücksspiel**: Über die Münzenanzeige oben rechts erreichbar. **Lose**
+  kosten 10 Münzen und zahlen zwischen 0 und 1000 Münzen aus (Erwartungswert
+  exakt 10 – meistens wenig, ganz selten viel). **Roulette** (europäisch,
+  0-36) erlaubt Einsätze auf Zahl (36-fach), Farbe oder Gerade/Ungerade
+  (je 2-fach), genau wie beim echten Roulette.
 - **Täglicher Bonus**: einmal pro Kalendertag 100 Münzen geschenkt.
 - Speicherstand liegt im `localStorage` des Browsers (pro Browserprofil).
 
