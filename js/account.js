@@ -181,7 +181,7 @@ async function fetchPlayerState(name) {
 
 // Es gibt keine Ligen mehr - Rangfolge ergibt sich direkt aus den Siegen.
 async function fetchLeaderboard() {
-  const { data, error } = await supabaseClient.from("players").select("name, stats, league_index").limit(200);
+  const { data, error } = await supabaseClient.from("players").select("id, name, stats, league_index").limit(200);
   if (error) throw error;
   return (data || []).sort((a, b) => (b.stats?.matchWins || 0) - (a.stats?.matchWins || 0)).slice(0, 50);
 }

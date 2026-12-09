@@ -18,6 +18,40 @@ let onlineMatch = null; // { matchId, opponentId, myLineup, opponentLineup, roun
 let onlineOnUpdate = null;
 let proposedTo = null;
 let proposeTimer = null;
+
+// ---------------------------------------------------------------------------
+// PRAESENZ ("wer ist gerade online" fuer den gruenen Punkt in der Rangliste)
+// ---------------------------------------------------------------------------
+// Eigener, dauerhafter Presence-Channel - unabhaengig vom Matchmaking-Kanal
+// (lobby-global), der nur waehrend der aktiven Online-Suche beigetreten wird.
+// Diesem hier tritt man einfach bei, solange man eingeloggt ist, damit die
+// Rangliste jederzeit sehen kann, wer gerade die App offen hat.
+let presenceChannel = null;
+let onlineAccountIds = new Set();
+
+function startPresenceHeartbeat() {
+  if (presenceChannel) return;
+  const channel = supabaseClient.channel("presence-global", {
+    config: { presence: { key: accountId } },
+  });
+  presenceChannel = channel;
+  channel
+    .on("presence", { event: "sync" }, () => {
+      onlineAccountIds = new Set(Object.keys(channel.presenceState()));
+      if (typeof render === "function") render();
+    })
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") channel.track({ online: true });
+    });
+}
+
+function stopPresenceHeartbeat() {
+  if (presenceChannel) {
+    supabaseClient.removeChannel(presenceChannel);
+    presenceChannel = null;
+  }
+  onlineAccountIds = new Set();
+}
 let searchRetryInterval = null;
 
 function onlineEmitUpdate() {

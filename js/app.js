@@ -1102,10 +1102,11 @@ function renderLeaderboard() {
               const s = row.stats || {};
               const isMe = row.name === myName;
               const league = LEAGUES[Math.min(row.league_index || 0, LEAGUES.length - 1)];
+              const isOnline = onlineAccountIds.has(row.id);
               return `
                 <tr class="${isMe ? "me" : ""}">
                   <td>${i + 1}</td>
-                  <td>${escapeHtml(row.name)}${(s.currentStreak || 0) >= 3 ? ` <span class="streak-flame">🔥${s.currentStreak}</span>` : ""}</td>
+                  <td>${isOnline ? `<span class="online-dot" title="Gerade online"></span>` : ""}${escapeHtml(row.name)}${(s.currentStreak || 0) >= 3 ? ` <span class="streak-flame">🔥${s.currentStreak}</span>` : ""}</td>
                   <td>${league.label}</td>
                   <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
                   <td><button class="icon-btn" data-action="view-collection" data-name="${escapeHtml(row.name)}" title="Sammlung ansehen">👁️</button></td>
@@ -1716,6 +1717,7 @@ async function claimAccount() {
     }
     saveState(state);
     accountGateDone = true;
+    startPresenceHeartbeat();
   } catch (e) {
     console.error(e);
     accountError = "Verbindung fehlgeschlagen. Prüfe deine Internetverbindung und versuch's nochmal.";
@@ -1737,6 +1739,7 @@ async function deleteOwnAccount() {
   resetLocalAccountIdentity();
   accountGateDone = false;
   accountError = "";
+  stopPresenceHeartbeat();
   render();
 }
 
@@ -1744,6 +1747,7 @@ function switchAccount() {
   resetLocalAccountIdentity();
   accountGateDone = false;
   accountError = "";
+  stopPresenceHeartbeat();
   render();
 }
 
@@ -1985,6 +1989,7 @@ render();
 // einem anderen Geraet geaendert), gilt er als nicht mehr claimed: zurueck
 // zum Namens-Gate statt den alten lokalen Stand weiter anzuzeigen.
 if (accountGateDone) {
+  startPresenceHeartbeat();
   reauthWithStoredCredential(getAccountName())
     .then((result) => {
       if (result.state) {
@@ -1994,6 +1999,7 @@ if (accountGateDone) {
         resetLocalAccountIdentity();
         accountGateDone = false;
         state = createDefaultState();
+        stopPresenceHeartbeat();
       }
       render();
     })

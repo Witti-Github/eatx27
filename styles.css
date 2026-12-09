@@ -156,6 +156,17 @@ button {
   background: var(--bg-panel-2);
 }
 
+.online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2ecc71;
+  box-shadow: 0 0 6px rgba(46, 204, 113, 0.8);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
 .tabs {
   display: flex;
   gap: 6px;
