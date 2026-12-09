@@ -926,7 +926,7 @@ function renderRoundResult() {
 function renderSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    return `<p class="warning">Tausch! ${cardDisplayLabel(r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
+    return `<p class="warning">Tausch! ${cardDisplayLabel(r.givenUpCard || r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
   }
   return r.decidedByPlayer
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
@@ -1144,7 +1144,7 @@ function renderOnlineRound() {
 function renderOnlineSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    return `<p class="warning">Tausch! ${cardDisplayLabel(r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
+    return `<p class="warning">Tausch! ${cardDisplayLabel(r.givenUpCard || r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
   }
   return r.decidedByPlayer
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
@@ -1404,6 +1404,20 @@ function startMatch() {
 // entscheiden, bekommt die Person selbst die Tausch/Behalten-Entscheidung,
 // obwohl sie die Runde verloren hat.
 function finishLostRound(round, playerCard, opponentCard) {
+  // Brekle-Olli (Intervention) und Dolic (Helikopter): erzwingen einen
+  // automatischen Tausch, VOR jeder Entscheidung (auch vor Castelot) - siehe
+  // abilities.js. Olli bekommt dabei nicht die gespielte Gegnerkarte, sondern
+  // die staerkste aus der gesamten Gegner-Aufstellung.
+  const stolenCard = brekleOlliLoserOverride(round.winnerSide, playerCard, activeAbilityContext, matchOpponentLineup);
+  if (stolenCard) round.opponentCard = stolenCard;
+  if (stolenCard || dolicForcesAutoSwap(round.winnerSide, playerCard, activeAbilityContext, opponentCard, EMPTY_ABILITY_CONTEXT)) {
+    round.decidedByPlayer = false;
+    // Sicherheitsnetz gegen Festspielen gilt auch fuer erzwungene Tauschs.
+    round.decision = wouldSwapStrandCollection(state, round) ? "keep" : "swap";
+    applyRoundEffects(state, round, activeAbilityContext);
+    round.stage = "result";
+    return round;
+  }
   if (activeAbilityContext.active.includes("castelot")) {
     round.stage = "player-decision";
     round.decidedByPlayer = true;

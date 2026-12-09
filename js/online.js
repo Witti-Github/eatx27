@@ -313,8 +313,44 @@ function resolveStatForOnlineRound(statKey) {
     state.stats.roundsDrawn += 1;
   }
 
+  // Dolic (Helikopter) und Brekle-Olli (Intervention) erzwingen einen Tausch
+  // OHNE normale Tausch/Behalten-Entscheidung - beide Seiten berechnen das
+  // unabhaengig, aber symmetrisch aus ihrer eigenen Sicht (siehe
+  // abilities.js), deshalb braucht es dafuer KEINEN eigenen Broadcast.
+  let forcedDecision = null;
+  if (r.winnerSide !== "draw") {
+    const stolenCard = brekleOlliLoserOverride(r.winnerSide, myCard, onlineMatch.activeAbilityContext, onlineMatch.opponentLineup);
+    if (stolenCard) r.opponentCard = stolenCard;
+
+    const myLineupCards = onlineMatch.myLineup.map((id) => resolveLineupCard(state, id));
+    const stolenFromMeId = brekleOlliWinnerOverrideCardId(
+      r.winnerSide,
+      opponentCard,
+      onlineMatch.opponentAbilityContext,
+      onlineMatch.myLineup,
+      myLineupCards
+    );
+    if (stolenFromMeId) {
+      // NUR cardId (fuer applySwapToOwnState's Entfernung) wird ersetzt -
+      // r.card (die tatsaechlich gespielte Karte) bleibt unveraendert, damit
+      // andere Faehigkeits-Checks (z.B. Rohde/Althoff/Klenk), die die Identitaet
+      // der gespielten Rundenkarte pruefen, weiterhin korrekt funktionieren.
+      // Fuer die Anzeige ("X ist weg") gibt es dafuer givenUpCard.
+      r.cardId = stolenFromMeId;
+      r.givenUpCard = resolveLineupCard(state, stolenFromMeId);
+    }
+
+    const dolicForced = dolicForcesAutoSwap(r.winnerSide, myCard, onlineMatch.activeAbilityContext, opponentCard, onlineMatch.opponentAbilityContext);
+    if (stolenCard || stolenFromMeId || dolicForced) {
+      // Sicherheitsnetz gegen Festspielen gilt auch fuer erzwungene Tauschs.
+      forcedDecision = wouldSwapStrandCollection(state, r) ? "keep" : "swap";
+    }
+  }
+
   if (r.winnerSide === "draw") {
     r.stage = "result";
+  } else if (forcedDecision) {
+    r.decidedByPlayer = r.winnerSide === "player";
   } else {
     // Normalerweise entscheidet die Gewinnerseite - Castelot (Poolbusiness)
     // kann das umkehren, siehe onlineDecisionMakerIsMe in abilities.js.
@@ -324,6 +360,11 @@ function resolveStatForOnlineRound(statKey) {
   }
   saveState(state);
   applyRoundAbilitySideEffects(state, r, onlineMatch.activeAbilityContext);
+
+  if (forcedDecision) {
+    applyOnlineDecisionLocally(forcedDecision);
+    return;
+  }
 
   if (r.stage === "opponent-decision" && onlineMatch.roundIndex in onlineMatch.pendingDecisions) {
     const decision = onlineMatch.pendingDecisions[onlineMatch.roundIndex];

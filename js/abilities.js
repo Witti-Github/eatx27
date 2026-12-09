@@ -9,13 +9,19 @@
 // das ganze Spiel (siehe buildAbilityContext).
 //
 // Online-Hinweis: alle Faehigkeiten, die Rundenwerte oder das Rundenergebnis
-// beeinflussen (Wittbrodt/Baumann/Klenk/Wojcik/Brekle/Bunse-Kraemer/Nusime),
-// werden von BEIDEN Seiten unabhaengig, aber nach denselben Regeln berechnet
-// (applyRoundCardAdjustments/applyRoundWinnerOverride) - jede Seite kennt
-// dafuer sowohl ihren EIGENEN als auch den (per Presence synchronisierten)
-// GEGNERISCHEN Aktivierungs-Kontext, siehe online.js. Castelot (Decision-Maker-
-// Tausch bei Niederlage) funktioniert ebenfalls online, ueber denselben
-// synchronisierten Kontext (siehe onlineDecisionMakerIsMe in online.js).
+// beeinflussen (Wittbrodt/Baumann/Klenk/Wojcik/Brekle/Bunse-Kraemer/Nusime/
+// Willers/Sachse-Brekle/Grabowski), werden von BEIDEN Seiten unabhaengig,
+// aber nach denselben Regeln berechnet (applyRoundCardAdjustments/
+// applyRoundWinnerOverride) - jede Seite kennt dafuer sowohl ihren EIGENEN
+// als auch den (per Presence synchronisierten) GEGNERISCHEN Aktivierungs-
+// Kontext, siehe online.js. Castelot (Decision-Maker-Tausch bei Niederlage)
+// und Dolic (erzwungener Tausch bei Niederlage) funktionieren ebenfalls
+// online, ueber denselben synchronisierten Kontext (siehe
+// onlineDecisionMakerIsMe/dolicForcesAutoSwap). Brekle-Olli (Intervention,
+// "staerkste Karte der Gegner-Aufstellung stehlen") funktioniert online
+// ueber dieselbe Mechanik (siehe brekleOlliLoserOverride/
+// brekleOlliWinnerOverrideCardId in online.js), aber nur bezogen auf die
+// jeweils bekannte 3er-Aufstellung, nicht die gesamte Sammlung der Gegenseite.
 const CARD_ABILITIES = {
   wojcik: {
     name: "Saufgelage",
@@ -68,6 +74,26 @@ const CARD_ABILITIES = {
   althoff: {
     name: "Weltmeisterschaft",
     description: "Bei der WM gibt Sabine noch mehr Gas; jeder Sie in der Kategorie TMX bringt dir einen Gold-Joker ins Deck.",
+  },
+  grabowski: {
+    name: "Brötchen verkaufen",
+    description: "Sophie verkauft Brötchen und braucht dafür keine Kleidung; spielt der Gegner in der Sangria-Liga, hat sie automatisch gewonnen.",
+  },
+  dolic: {
+    name: "Helikopter",
+    description: "Wenn Kevin die Propeller startet, muss man sich in Acht nehmen; wenn der Gegner gegen Kevin gewinnt, werden die Karten automatisch getauscht.",
+  },
+  willers: {
+    name: "Männer schlagen",
+    description: "Wenn Aida Männer schlägt, dann trinken diese keinen Aperol mehr; der Aperol-Wert des Gegners wird automatisch für das ganze Spiel auf 0 gesetzt.",
+  },
+  "brekle-olli": {
+    name: "Intervention",
+    description: "Wenn Olli vor der Tür steht, heißt das nichts Gutes; verliert er eine Runde, bekommt er im Tausch gegen sich die Karte des Gegners mit der besten Gesamtwertung - die Polizei schaut weg.",
+  },
+  "sachse-brekle": {
+    name: "Schokoladenmangel",
+    description: "Wenn der Hunger auf Schokolade groß ist, wird Kerstin sauer; Kaffee und Aperol helfen da nicht und werden für das ganze Spiel auf 50 gesetzt.",
   },
 };
 
@@ -128,6 +154,23 @@ function applyRoundCardAdjustments(myCard, myContext, opponentCard, opponentCont
     adjOpponentCard = { ...adjOpponentCard, stats: { ...adjOpponentCard.stats, kaf: 0 } };
   }
 
+  // Willers (Männer schlagen) und Sachse-Brekle (Schokoladenmangel) gelten
+  // - anders als die meisten anderen Faehigkeiten - fuers GANZE SPIEL, nicht
+  // nur die eigene Runde: solange die Faehigkeit aktiviert ist, gilt der
+  // Effekt in JEDER Runde, unabhaengig davon, welche Karte gerade gespielt wird.
+  if (myContext.active.includes("willers")) {
+    adjOpponentCard = { ...adjOpponentCard, stats: { ...adjOpponentCard.stats, apr: 0 } };
+  }
+  if (opponentContext.active.includes("willers")) {
+    adjMyCard = { ...adjMyCard, stats: { ...adjMyCard.stats, apr: 0 } };
+  }
+  if (myContext.active.includes("sachse-brekle")) {
+    adjOpponentCard = { ...adjOpponentCard, stats: { ...adjOpponentCard.stats, kaf: 50, apr: 50 } };
+  }
+  if (opponentContext.active.includes("sachse-brekle")) {
+    adjMyCard = { ...adjMyCard, stats: { ...adjMyCard.stats, kaf: 50, apr: 50 } };
+  }
+
   return { myCard: adjMyCard, opponentCard: adjOpponentCard };
 }
 
@@ -140,6 +183,26 @@ function applyRoundWinnerOverride(statKey, naturalWinnerSide, myCard, myContext,
   else if (opponentContext.active.includes("wojcik") && statKey === "apr") winnerSide = "cpu";
   else if (myContext.active.includes("brekle") && statKey === "tmx") winnerSide = "player";
   else if (opponentContext.active.includes("brekle") && statKey === "tmx") winnerSide = "cpu";
+  else if (
+    myCard &&
+    !myCard.isJoker &&
+    myCard.id === "grabowski" &&
+    myContext.active.includes("grabowski") &&
+    opponentCard &&
+    !opponentCard.isJoker &&
+    opponentCard.league === "Sangria Liga"
+  )
+    winnerSide = "player";
+  else if (
+    opponentCard &&
+    !opponentCard.isJoker &&
+    opponentCard.id === "grabowski" &&
+    opponentContext.active.includes("grabowski") &&
+    myCard &&
+    !myCard.isJoker &&
+    myCard.league === "Sangria Liga"
+  )
+    winnerSide = "cpu";
 
   if (myCard && myCard.id === "bunse-kraemer" && myContext.active.includes("bunse-kraemer") && opponentCard && opponentCard.isJoker) {
     winnerSide = "player";
@@ -208,4 +271,55 @@ function onlineDecisionMakerIsMe(winnerSide, myContext, opponentContext) {
   if (winnerSide === "player") return !opponentContext.active.includes("castelot");
   if (winnerSide === "cpu") return myContext.active.includes("castelot");
   return false; // draw - keine Entscheidung noetig
+}
+
+// Dolic (Helikopter): verliert KEVIN DOLIC selbst eine Runde, gibt es gar
+// keine Tausch/Behalten-Entscheidung mehr - es wird automatisch getauscht.
+// Symmetrisch wie onlineDecisionMakerIsMe: jede Seite prueft das aus ihrer
+// eigenen Sicht (verliere ICH mit meinem Dolic, oder verliert der GEGNER mit
+// seinem Dolic), beide Seiten kommen aber zum selben realen Ergebnis.
+function dolicForcesAutoSwap(winnerSide, myCard, myContext, opponentCard, opponentContext) {
+  if (winnerSide === "cpu") {
+    return !!(myCard && !myCard.isJoker && myCard.id === "dolic" && myContext.active.includes("dolic"));
+  }
+  if (winnerSide === "player") {
+    return !!(opponentCard && !opponentCard.isJoker && opponentCard.id === "dolic" && opponentContext.active.includes("dolic"));
+  }
+  return false; // draw - kein Tausch moeglich
+}
+
+// Brekle-Olli (Intervention): verliert er eine Runde, bekommt die eigene
+// Seite nicht die in dieser Runde gespielte Gegnerkarte, sondern die
+// insgesamt staerkste Karte aus der GESAMTEN Gegner-AUFSTELLUNG (alle 3
+// Runden-Karten, nicht nur die dieser Runde) - es gibt keine groessere
+// "Sammlung" der Gegenseite, aus der waehlbar waere (CPU besitzt ohnehin
+// keine eigene Sammlung, online kennt man nur die 3er-Aufstellung).
+function bestCardFromLineup(lineup) {
+  if (!lineup || lineup.length === 0) return null;
+  return lineup.reduce((best, c) => (c && (!best || c.ovr > best.ovr) ? c : best), null);
+}
+
+// Verlierende Seite: wird ausgeloest, wenn die EIGENE gespielte Karte Olli
+// ist und seine Faehigkeit aktiv ist. Liefert die zu stehlende Karte (oder
+// null, falls nicht zutreffend).
+function brekleOlliLoserOverride(winnerSide, myCard, myContext, opponentLineup) {
+  if (winnerSide !== "cpu") return null;
+  if (!myCard || myCard.isJoker || myCard.id !== "brekle-olli" || !myContext.active.includes("brekle-olli")) return null;
+  return bestCardFromLineup(opponentLineup);
+}
+
+// Symmetrisches Gegenstueck fuer die GEWINNENDE Seite (nur online relevant -
+// im Einzelspieler hat die CPU keine eigene Faehigkeit/Aufstellung, die das
+// ausloesen koennte): verliert die GEGENSEITE mit ihrem Brekle-Olli, gibt
+// man nicht die selbst gespielte Rundenkarte her, sondern die staerkste
+// Karte aus der EIGENEN Aufstellung - exakt die Karte, die die Gegenseite
+// als "gestohlen" erhaelt. Liefert die ID der herzugebenden eigenen Karte
+// (oder null).
+function brekleOlliWinnerOverrideCardId(winnerSide, opponentCard, opponentContext, myLineupIds, myLineupCards) {
+  if (winnerSide !== "player") return null;
+  if (!opponentCard || opponentCard.isJoker || opponentCard.id !== "brekle-olli" || !opponentContext.active.includes("brekle-olli")) return null;
+  const best = bestCardFromLineup(myLineupCards);
+  if (!best) return null;
+  const idx = myLineupCards.indexOf(best);
+  return idx === -1 ? null : myLineupIds[idx];
 }

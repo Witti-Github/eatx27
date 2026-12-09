@@ -85,7 +85,7 @@ Dann im Browser öffnen: http://localhost:5173
   darf dabei nie unter 3 Karten (gesamt) fallen.
 - **Fähigkeiten**: Für bestimmte Karten kann man in der Sammlung für **50
   Münzen** eine Fähigkeits-Ladung kaufen (siehe `js/abilities.js` für die
-  vollständige Liste und Effekte aller 13 Karten-Fähigkeiten). Beim
+  vollständige Liste und Effekte aller 18 Karten-Fähigkeiten). Beim
   Zusammenstellen einer Aufstellung kann eine gekaufte Ladung für genau dieses
   eine Spiel aktiviert werden – das verbraucht sie sofort, der Effekt gilt
   dann für das ganze Spiel. Die meisten Effekte funktionieren in Einzelspieler

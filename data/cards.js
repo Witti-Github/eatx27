@@ -183,6 +183,58 @@ const CARD_DEFINITIONS = [
     image: "images/cards/klostereit.webp",
     stats: { tmx: 21, frk: 39, khf: 21, kaf: 20, apr: 74, ins: 39 },
   },
+  {
+    id: "willers",
+    name: "Willers",
+    club: "VfB Stuttgart",
+    league: "Sangria Liga",
+    nationFlag: "\u{1F1E9}\u{1F1EA}",
+    nationName: "Deutschland",
+    image: "images/cards/willers.webp",
+    stats: { tmx: 63, frk: 18, khf: 12, kaf: 62, apr: 70, ins: 12 },
+  },
+  {
+    id: "grabowski",
+    name: "Grabowski",
+    club: "VfB Stuttgart",
+    league: "Sangria Liga",
+    nationFlag: "\u{1F1E9}\u{1F1EA}",
+    nationName: "Deutschland",
+    image: "images/cards/grabowski.webp",
+    stats: { tmx: 12, frk: 18, khf: 12, kaf: 62, apr: 79, ins: 14 },
+  },
+  {
+    id: "dolic",
+    name: "Dolic",
+    club: "VfB Stuttgart",
+    league: "Sangria Liga",
+    nationFlag: "\u{1F1E9}\u{1F1EA}",
+    nationName: "Deutschland",
+    image: "images/cards/dolic.webp",
+    stats: { tmx: 11, frk: 11, khf: 14, kaf: 64, apr: 49, ins: 62 },
+  },
+  {
+    // Eigene id, weil es schon eine Karte mit dem Nachnamen "Brekle" gibt
+    // (Lea Brekle, id "brekle") - das hier ist Olli Brekle, eine andere Person.
+    id: "brekle-olli",
+    name: "Brekle",
+    club: "VfB Stuttgart",
+    league: "Sangria Liga",
+    nationFlag: "\u{1F1E9}\u{1F1EA}",
+    nationName: "Deutschland",
+    image: "images/cards/brekle-olli.webp",
+    stats: { tmx: 73, frk: 76, khf: 12, kaf: 40, apr: 74, ins: 22 },
+  },
+  {
+    id: "sachse-brekle",
+    name: "Sachse-Brekle",
+    club: "VfB Stuttgart",
+    league: "Sangria Liga",
+    nationFlag: "\u{1F1E9}\u{1F1EA}",
+    nationName: "Deutschland",
+    image: "images/cards/sachse-brekle.webp",
+    stats: { tmx: 86, frk: 82, khf: 12, kaf: 84, apr: 70, ins: 17 },
+  },
 ];
 
 function buildCard(def) {
