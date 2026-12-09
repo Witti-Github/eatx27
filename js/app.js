@@ -657,7 +657,7 @@ function renderSuggestionsPanel() {
   return `
     <section class="card-panel">
       <h2>Karten-Vorschläge 🗳️</h2>
-      <p class="muted small">Schlag vor, wer noch als Karte dazukommen soll, und wähle deine persönlichen Plätze 1–3. Aus allen Stimmen ergibt sich die Gesamt-Rangliste (Platz 1 = 3 Punkte, Platz 2 = 2 Punkte, Platz 3 = 1 Punkt).</p>
+      <p class="muted small">Schlag vor, wer noch als Karte dazukommen soll, und wähle deine persönlichen Plätze 1–3 (Platz 1 = 6 Punkte, Platz 2 = 4 Punkte, Platz 3 = 3 Punkte). Zusätzlich kann jeder beliebig oft 👍 geben, jeder Klick zählt 1 Punkt. Daraus ergibt sich die Gesamt-Rangliste.</p>
       <div class="suggestion-add-row">
         <input type="text" class="text-input suggestion-input" data-field="suggestion-name" placeholder="Name vorschlagen…" value="${escapeHtml(suggestionNameDraft)}" />
         <button class="btn btn-primary" data-action="add-suggestion">Vorschlagen</button>
@@ -679,6 +679,7 @@ function renderSuggestionsPanel() {
                     <li class="suggestion-row">
                       <span class="suggestion-position">${i + 1}.</span>
                       <span class="suggestion-name">${escapeHtml(s.name)}</span>
+                      <button class="icon-btn suggestion-like-btn" data-action="like-suggestion" data-suggestion="${s.id}" data-likes="${s.likes}" title="Daumen hoch (+1 Punkt)">👍 ${s.likes}</button>
                       <span class="muted small suggestion-meta">${s.score} Pkt · ${s.voteCount} Stimme${s.voteCount === 1 ? "" : "n"}</span>
                       <span class="suggestion-rank-buttons">${rankButtons}</span>
                     </li>
@@ -725,6 +726,17 @@ async function toggleSuggestionRank(suggestionId, rank) {
   } catch (e) {
     console.error(e);
     alert("Stimme konnte nicht gespeichert werden. Prüfe deine Internetverbindung.");
+  }
+  suggestionsData = null;
+  render();
+}
+
+async function giveSuggestionLike(suggestionId, currentLikes) {
+  try {
+    await likeSuggestion(suggestionId, currentLikes);
+  } catch (e) {
+    console.error(e);
+    alert("Daumen hoch konnte nicht gespeichert werden. Prüfe deine Internetverbindung.");
   }
   suggestionsData = null;
   render();
@@ -2237,6 +2249,10 @@ function wireEvents() {
 
   appEl.querySelectorAll('[data-action="set-suggestion-rank"]').forEach((el) => {
     el.addEventListener("click", () => toggleSuggestionRank(Number(el.dataset.suggestion), Number(el.dataset.rank)));
+  });
+
+  appEl.querySelectorAll('[data-action="like-suggestion"]').forEach((el) => {
+    el.addEventListener("click", () => giveSuggestionLike(Number(el.dataset.suggestion), Number(el.dataset.likes)));
   });
 
   const reloadSuggestionsBtn = appEl.querySelector('[data-action="reload-suggestions"]');
