@@ -102,6 +102,12 @@ let leaderboardData = null;
 let leaderboardLoading = false;
 let leaderboardError = "";
 
+// Sammlung einer fremden Person ansehen (ueber das Augen-Icon in der Rangliste)
+let viewingCollectionName = null;
+let viewingCollectionState = null;
+let viewingCollectionLoading = false;
+let viewingCollectionError = "";
+
 const appEl = document.getElementById("app");
 
 function rarityLabel(key) {
@@ -131,6 +137,7 @@ function render() {
     ${renderNav()}
     <main class="screen">${renderScreen()}</main>
     ${gamblingOpen ? renderGamblingModal() : ""}
+    ${viewingCollectionName ? renderPlayerCollectionModal() : ""}
   `;
   wireEvents();
 }
@@ -562,52 +569,60 @@ function renderPackResult() {
 }
 
 // -------------------------------------------------------------- COLLECTION
-function renderCollection() {
-  const ids = ownedUniqueCardIds(state).sort((a, b) => CARDS_BY_ID[b].ovr - CARDS_BY_ID[a].ovr);
-  const total = totalCardCount(state);
-  if (ids.length === 0 && state.jokers.length === 0) {
-    return `<section class="card-panel"><p class="muted">Noch keine Karten. Öffne ein Pack!</p></section>`;
-  }
+// Zeigt den gesamten Katalog (auch noch nicht gesammelte Karten, ausgegraut),
+// damit man sieht, was einem noch fehlt.
+function renderCollection(viewState) {
+  const s = viewState || state;
+  const readOnly = !!viewState;
+  const allCards = [...CARDS].sort((a, b) => b.ovr - a.ovr);
+  const ownedIds = ownedUniqueCardIds(s);
+  const total = totalCardCount(s);
   return `
     <section>
-      ${
-        ids.length > 0
-          ? `
-        <h2>Deine Sammlung (${total} Karten, ${ids.length} verschieden)</h2>
-        <p class="muted small">Du musst immer mindestens ${MIN_COLLECTION_SIZE} Karten behalten.</p>
-        <div class="card-grid">
-          ${ids
-            .map((id) => {
-              const count = state.ownedCards[id];
-              const card = CARDS_BY_ID[id];
-              const hasAbility = !!abilityDef(id);
-              const expanded = expandedAbilityCardId === id;
+      <h2>${readOnly ? "Sammlung" : "Deine Sammlung"} (${total} Karten, ${ownedIds.length}/${allCards.length} verschieden)</h2>
+      ${readOnly ? "" : `<p class="muted small">Du musst immer mindestens ${MIN_COLLECTION_SIZE} Karten behalten.</p>`}
+      <div class="card-grid">
+        ${allCards
+          .map((card) => {
+            const id = card.id;
+            const count = s.ownedCards[id] || 0;
+            const owned = count > 0;
+            if (!owned) {
               return `
                 <div class="collection-item">
-                  <div class="card-tile-clickable ${hasAbility ? "has-ability" : ""}" data-action="${hasAbility ? "toggle-ability" : ""}" data-card="${id}">
-                    ${renderCardTile(card, { count })}
-                    ${hasAbility ? `<div class="ability-indicator">⚡ ${expanded ? "Fähigkeit verbergen" : "Fähigkeit anzeigen"}</div>` : ""}
+                  <div class="card-tile-clickable not-owned">
+                    ${renderCardTile(card, {})}
+                    <div class="ability-indicator">🔒 Nicht gesammelt</div>
                   </div>
-                  ${renderSellButtons(id, card, count, total)}
-                  ${expanded ? renderAbilityButton(id) : ""}
                 </div>
               `;
-            })
-            .join("")}
-        </div>
-      `
-          : ""
-      }
-      ${renderJokerSection()}
+            }
+            const hasAbility = !readOnly && !!abilityDef(id);
+            const expanded = expandedAbilityCardId === id;
+            return `
+              <div class="collection-item">
+                <div class="card-tile-clickable ${hasAbility ? "has-ability" : ""}" data-action="${hasAbility ? "toggle-ability" : ""}" data-card="${id}">
+                  ${renderCardTile(card, { count })}
+                  ${hasAbility ? `<div class="ability-indicator">⚡ ${expanded ? "Fähigkeit verbergen" : "Fähigkeit anzeigen"}</div>` : ""}
+                </div>
+                ${readOnly ? "" : renderSellButtons(id, card, count, total)}
+                ${!readOnly && expanded ? renderAbilityButton(id) : ""}
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+      ${renderJokerSection(s, readOnly)}
     </section>
   `;
 }
 
-function renderJokerSection() {
-  if (state.jokers.length === 0) return "";
-  const sorted = [...state.jokers].sort((a, b) => JOKER_TIER_VALUE[b.tier] - JOKER_TIER_VALUE[a.tier]);
+function renderJokerSection(viewState, readOnly) {
+  const s = viewState || state;
+  if (s.jokers.length === 0) return "";
+  const sorted = [...s.jokers].sort((a, b) => JOKER_TIER_VALUE[b.tier] - JOKER_TIER_VALUE[a.tier]);
   return `
-    <h2>Deine Joker (${state.jokers.length})</h2>
+    <h2>${readOnly ? "" : "Deine "}Joker (${s.jokers.length})</h2>
     <p class="muted small">Joker zählen nicht zur Mindestsammlungsgröße. Jedes ${JOKER_PACK_INTERVAL}. Pack bringt einen.</p>
     <div class="card-grid">
       ${sorted.map((joker) => `<div class="collection-item">${renderCardTile(jokerToCardLike(joker), {})}</div>`).join("")}
@@ -1080,7 +1095,7 @@ function renderLeaderboard() {
     <section class="card-panel">
       <h2>Rangliste</h2>
       <table class="leaderboard-table">
-        <thead><tr><th>#</th><th>Name</th><th>Liga</th><th>S-U-N</th></tr></thead>
+        <thead><tr><th>#</th><th>Name</th><th>Liga</th><th>S-U-N</th><th></th></tr></thead>
         <tbody>
           ${leaderboardData
             .map((row, i) => {
@@ -1093,6 +1108,7 @@ function renderLeaderboard() {
                   <td>${escapeHtml(row.name)}${(s.currentStreak || 0) >= 3 ? ` <span class="streak-flame">🔥${s.currentStreak}</span>` : ""}</td>
                   <td>${league.label}</td>
                   <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
+                  <td><button class="icon-btn" data-action="view-collection" data-name="${escapeHtml(row.name)}" title="Sammlung ansehen">👁️</button></td>
                 </tr>
               `;
             })
@@ -1116,6 +1132,50 @@ async function loadLeaderboard() {
     leaderboardData = null;
   }
   leaderboardLoading = false;
+  render();
+}
+
+// ------------------------------------------------------ FREMDE SAMMLUNG ANSEHEN
+function renderPlayerCollectionModal() {
+  return `
+    <div class="modal-overlay" data-action="close-player-collection">
+      <div class="modal-panel card-panel collection-modal-panel" data-stop-propagation="true">
+        <button class="modal-close" data-action="close-player-collection">&times;</button>
+        <h2>Sammlung von ${escapeHtml(viewingCollectionName)}</h2>
+        ${
+          viewingCollectionLoading
+            ? `<p class="muted">Lade…</p>`
+            : viewingCollectionError
+              ? `<p class="warning">${escapeHtml(viewingCollectionError)}</p>`
+              : viewingCollectionState
+                ? renderCollection(viewingCollectionState)
+                : `<p class="muted">Kein Spielstand gefunden.</p>`
+        }
+      </div>
+    </div>
+  `;
+}
+
+async function openPlayerCollection(name) {
+  viewingCollectionName = name;
+  viewingCollectionState = null;
+  viewingCollectionLoading = true;
+  viewingCollectionError = "";
+  render();
+  try {
+    viewingCollectionState = await fetchPlayerState(name);
+  } catch (e) {
+    console.error(e);
+    viewingCollectionError = "Sammlung konnte nicht geladen werden.";
+  }
+  viewingCollectionLoading = false;
+  render();
+}
+
+function closePlayerCollection() {
+  viewingCollectionName = null;
+  viewingCollectionState = null;
+  viewingCollectionError = "";
   render();
 }
 
@@ -1844,8 +1904,9 @@ function wireEvents() {
   appEl.querySelectorAll('[data-action="close-gambling"]').forEach((el) => {
     el.addEventListener("click", closeGambling);
   });
-  const modalPanel = appEl.querySelector('[data-stop-propagation="true"]');
-  if (modalPanel) modalPanel.addEventListener("click", (ev) => ev.stopPropagation());
+  appEl.querySelectorAll('[data-stop-propagation="true"]').forEach((el) => {
+    el.addEventListener("click", (ev) => ev.stopPropagation());
+  });
 
   appEl.querySelectorAll('[data-action="gambling-tab"]').forEach((el) => {
     el.addEventListener("click", () => switchGamblingTab(el.dataset.tab));
@@ -1904,6 +1965,14 @@ function wireEvents() {
       render();
     });
   }
+
+  appEl.querySelectorAll('[data-action="view-collection"]').forEach((el) => {
+    el.addEventListener("click", () => openPlayerCollection(el.dataset.name));
+  });
+
+  appEl.querySelectorAll('[data-action="close-player-collection"]').forEach((el) => {
+    el.addEventListener("click", closePlayerCollection);
+  });
 }
 
 render();

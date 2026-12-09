@@ -169,6 +169,16 @@ async function deleteAccountFromCloud() {
   if (error) throw error;
 }
 
+// Fuer das Augen-Icon in der Rangliste: Spielstand einer ANDEREN Person laden
+// (read-only, nur zum Anzeigen ihrer Sammlung), ohne die eigene Identitaet
+// oder den eigenen Speicherstand zu beruehren.
+async function fetchPlayerState(name) {
+  const { data, error } = await supabaseClient.from("players").select("*").eq("name", name).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return playerRowToState(data);
+}
+
 // Es gibt keine Ligen mehr - Rangfolge ergibt sich direkt aus den Siegen.
 async function fetchLeaderboard() {
   const { data, error } = await supabaseClient.from("players").select("name, stats, league_index").limit(200);
