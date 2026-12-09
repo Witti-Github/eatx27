@@ -68,10 +68,14 @@ Dann im Browser öffnen: http://localhost:5173
   4. Gewinnst du das Spiel (mehr Runden als die CPU, z.B. 2:1), gibt es
      einmalig **+45 Münzen** im Einzelspieler bzw. **+75 Münzen** online. Bei
      Unentschieden oder Niederlage keine Münzen.
-  5. Es gibt keine Ligen/Ränge: Die Gegnerkarte wird im Einzelspieler-Modus
-     nach dem Durchschnitts-OVR deiner eigenen Sammlung gewichtet gezogen –
-     je bessere Karten du besitzt, desto stärkere/seltenere Gegner bekommst du.
-     Im Online-Modus kann jede und jeder gegen jeden gematcht werden.
+  5. **Liga-Leiter (Einzelspieler)**: Man durchläuft nacheinander sechs feste
+     Ligen – Bronze, Silber, Gold, Platin, Diamant, Elite. Jede Liga dauert
+     10 Spiele (unabhängig vom Ergebnis), danach geht es automatisch in die
+     nächste; die Eliteliga ist die letzte Stufe und bleibt bestehen. Jede
+     Liga hat eine feste Gegner-Aufstellung aus 3 Karten (eine pro Runde),
+     die mit steigender Liga immer stärker wird (siehe `LEAGUES` in
+     `js/quartett.js`). Im Online-Modus kann jede und jeder gegen jeden
+     gematcht werden, unabhängig von der eigenen Liga.
 - **Verkaufen**: Karten können in Bundles von 1/3/5/10 gleichen Karten verkauft
   werden – je mehr auf einmal, desto besser der Preis pro Karte. Die Sammlung
   darf dabei nie unter 3 Karten (gesamt) fallen.

@@ -717,6 +717,17 @@ h2 {
   color: var(--gold-bright);
   text-shadow: 0 0 12px rgba(217, 178, 76, 0.4);
 }
+.league-badge {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  margin-bottom: 8px;
+}
 .streak-flame {
   color: #ff9b3d;
   font-weight: 800;

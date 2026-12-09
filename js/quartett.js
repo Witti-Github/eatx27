@@ -14,48 +14,106 @@
 const STAT_KEYS = ["tmx", "frk", "khf", "kaf", "apr", "ins"];
 const STAT_LABELS = { tmx: "TMX", frk: "FRK", khf: "KHF", kaf: "KAF", apr: "APR", ins: "INS" };
 
-// Gegner-Staerke im Einzelspieler-Modus: gestaffelt nach dem durchschnittlichen
-// OVR der eigenen Sammlung (0-99). Wer bessere Karten besitzt, bekommt also
-// automatisch haertere Gegner vorgesetzt.
-const OPPONENT_STRENGTH_TIERS = [
-  { maxAvgOvr: 40, rarityWeight: { bronze: 70, silver: 25, gold: 5, elite: 0 } },
-  { maxAvgOvr: 50, rarityWeight: { bronze: 50, silver: 35, gold: 13, elite: 2 } },
-  { maxAvgOvr: 60, rarityWeight: { bronze: 30, silver: 40, gold: 22, elite: 8 } },
-  { maxAvgOvr: 70, rarityWeight: { bronze: 15, silver: 35, gold: 35, elite: 15 } },
-  { maxAvgOvr: 80, rarityWeight: { bronze: 5, silver: 20, gold: 45, elite: 30 } },
-  { maxAvgOvr: Infinity, rarityWeight: { bronze: 0, silver: 5, gold: 35, elite: 60 } },
+// Gegner-Staerke im Einzelspieler-Modus: feste Liga-Leiter statt von der
+// eigenen Kartenstaerke abhaengig. Jede Stufe dauert LEAGUE_MATCHES_PER_TIER
+// Spiele (unabhaengig von Sieg/Niederlage - siehe advanceLeagueProgress),
+// danach geht es automatisch zur naechsten Liga; die Eliteliga ist die
+// letzte Stufe und bleibt dauerhaft bestehen. Jede Liga hat mehrere moegliche
+// Gegner-Aufstellungen (3 Karten, eine pro Runde), gewichtet nach Haeufigkeit.
+const LEAGUE_MATCHES_PER_TIER = 10;
+const LEAGUES = [
+  {
+    key: "bronze",
+    label: "Bronzeliga",
+    compositions: [
+      { weight: 80, rarities: ["bronze", "bronze", "bronze"] },
+      { weight: 20, rarities: ["bronze", "bronze", "silver"] },
+    ],
+  },
+  {
+    key: "silver",
+    label: "Silberliga",
+    compositions: [
+      { weight: 75, rarities: ["bronze", "bronze", "silver"] },
+      { weight: 25, rarities: ["bronze", "silver", "silver"] },
+    ],
+  },
+  {
+    key: "gold",
+    label: "Goldliga",
+    compositions: [
+      { weight: 75, rarities: ["bronze", "silver", "silver"] },
+      { weight: 25, rarities: ["silver", "silver", "silver"] },
+    ],
+  },
+  {
+    key: "platin",
+    label: "Platinliga",
+    compositions: [
+      { weight: 80, rarities: ["silver", "silver", "silver"] },
+      { weight: 20, rarities: ["silver", "silver", "gold"] },
+    ],
+  },
+  {
+    key: "diamant",
+    label: "Diamantliga",
+    compositions: [
+      { weight: 75, rarities: ["silver", "silver", "gold"] },
+      { weight: 25, rarities: ["silver", "gold", "gold"] },
+    ],
+  },
+  {
+    key: "elite",
+    label: "Eliteliga",
+    compositions: [
+      { weight: 55, rarities: ["gold", "gold", "silver"] },
+      { weight: 35, rarities: ["gold", "gold", "gold"] },
+      { weight: 10, rarities: ["gold", "gold", "elite"] },
+    ],
+  },
 ];
 
-function averageOwnedOvr(state) {
-  const ids = ownedUniqueCardIds(state);
-  if (ids.length === 0) return 0;
-  const sum = ids.reduce((total, id) => total + CARDS_BY_ID[id].ovr, 0);
-  return sum / ids.length;
+function currentLeague(state) {
+  const idx = Math.min(state.leagueIndex || 0, LEAGUES.length - 1);
+  return LEAGUES[idx];
 }
 
-function opponentStrengthTier(state) {
-  const avgOvr = averageOwnedOvr(state);
-  return OPPONENT_STRENGTH_TIERS.find((t) => avgOvr <= t.maxAvgOvr) || OPPONENT_STRENGTH_TIERS[0];
-}
-
-function pickRarityForTier(tier) {
-  const entries = Object.entries(tier.rarityWeight);
-  const total = entries.reduce((sum, [, w]) => sum + w, 0);
+function pickWeighted(options) {
+  const total = options.reduce((sum, o) => sum + o.weight, 0);
   let roll = Math.random() * total;
-  for (const [key, w] of entries) {
-    roll -= w;
-    if (roll <= 0) return key;
+  for (const o of options) {
+    roll -= o.weight;
+    if (roll <= 0) return o;
   }
-  return entries[entries.length - 1][0];
+  return options[options.length - 1];
 }
 
-// Zieht eine echte Katalogkarte als Gegner, gewichtet nach eigener Sammelstaerke.
-function drawOpponentCard(state) {
-  const tier = opponentStrengthTier(state);
-  const rarity = pickRarityForTier(tier);
+function randomCardOfRarity(rarity) {
   const pool = CARDS.filter((c) => c.rarity === rarity);
   const candidates = pool.length > 0 ? pool : CARDS;
   return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+// Baut EINMALIG pro Spiel die 3-Karten-Gegner-Aufstellung (eine Karte pro
+// Runde, in Reihenfolge) nach der Zusammensetzung der aktuellen Liga.
+function buildOpponentLineupForMatch(state) {
+  const composition = pickWeighted(currentLeague(state).compositions);
+  return composition.rarities.map((rarity) => randomCardOfRarity(rarity));
+}
+
+// Nach jedem Einzelspieler-Spiel (unabhaengig vom Ergebnis): Liga-Fortschritt
+// zaehlen und ggf. in die naechste Liga aufsteigen. Gibt die neue Liga zurueck,
+// falls gerade aufgestiegen wurde, sonst null.
+function advanceLeagueProgress(state) {
+  state.leagueMatchesPlayed = (state.leagueMatchesPlayed || 0) + 1;
+  let promotedTo = null;
+  if (state.leagueMatchesPlayed >= LEAGUE_MATCHES_PER_TIER && state.leagueIndex < LEAGUES.length - 1) {
+    state.leagueIndex += 1;
+    state.leagueMatchesPlayed = 0;
+    promotedTo = LEAGUES[state.leagueIndex];
+  }
+  saveState(state);
+  return promotedTo;
 }
 
 // Die CPU waehlt die Kategorie, in der ihre eigene Karte am staerksten ist.

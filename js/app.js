@@ -16,6 +16,7 @@ let openingPackKey = null; // welche Pack-Stufe aktuell geoeffnet wird
 
 // Quartett-Spiel-Flow (3 Runden pro Spiel)
 let matchLineup = []; // 3 gewaehlte Karten-IDs fuer dieses Spiel
+let matchOpponentLineup = []; // 3 Gegner-Karten fuer dieses Spiel (Liga-Leiter, siehe buildOpponentLineupForMatch)
 let lineupSelection = []; // Zwischenauswahl beim Aufstellen (max. 3)
 let matchRoundIndex = 0;
 let completedRounds = []; // abgeschlossene Rundenobjekte
@@ -671,9 +672,13 @@ function renderLineupPicker() {
       </section>
     `;
   }
+  const league = currentLeague(state);
+  const leagueProgress = Math.min(state.leagueMatchesPlayed || 0, LEAGUE_MATCHES_PER_TIER);
+  const isFinalLeague = state.leagueIndex >= LEAGUES.length - 1;
   return `
     <section class="card-panel">
       <h2>Quartett-Duell</h2>
+      <p class="league-badge">🏆 ${league.label}${isFinalLeague ? "" : ` · ${leagueProgress}/${LEAGUE_MATCHES_PER_TIER} Spiele bis zum Aufstieg`}</p>
       <p class="muted">Stelle deine 3er-Aufstellung zusammen (${lineupSelection.length}/3 gewählt). Die Reihenfolge der Auswahl ist die Reihenfolge der Runden.</p>
       <div class="card-grid">
         ${items
@@ -840,6 +845,7 @@ function renderMatchSummary() {
       <p class="score-line">${s.playerWins} : ${s.cpuWins} Runden</p>
       ${s.matchResult === "win" ? `<p class="reward">+${s.winReward} \u{1FA99}</p>` : ""}
       ${renderStreakCallout(s)}
+      ${s.leaguePromotion ? `<p class="streak-callout">🏆 Aufstieg in die ${s.leaguePromotion.label}!</p>` : ""}
       <button class="btn btn-primary" data-action="new-match">Neues Spiel</button>
     </section>
   `;
@@ -1183,7 +1189,7 @@ function freshRoundState(cardId) {
 }
 
 function resolveCpuChosenRound(cardId, card, amChooser) {
-  const opponentCard = drawOpponentCard(state);
+  const opponentCard = matchOpponentLineup[matchRoundIndex];
   const statKey = decideCpuStatPick(opponentCard);
   const resolved = resolveRoundStat(card, opponentCard, statKey, activeAbilityContext);
   const round = { cardId, card, opponentCard, amChooser, statKey, ...resolved };
@@ -1222,6 +1228,7 @@ function toggleAbilitySelection(cardId) {
 function startMatch() {
   if (lineupSelection.length !== 3) return;
   matchLineup = [...lineupSelection];
+  matchOpponentLineup = buildOpponentLineupForMatch(state);
   const lineupCards = matchLineup.map((id) => resolveLineupCard(state, id));
   activeAbilityContext = buildAbilityContext(lineupCards, abilitySelection);
   activeAbilityContext.active.forEach((id) => consumeAbilityCharge(state, id));
@@ -1255,7 +1262,7 @@ function finishLostRound(round, playerCard, opponentCard) {
 function selectRoundStat(statKey) {
   stopStatCountdown();
   const playerCard = currentRound.card;
-  const opponentCard = drawOpponentCard(state);
+  const opponentCard = matchOpponentLineup[matchRoundIndex];
   const resolved = resolveRoundStat(playerCard, opponentCard, statKey, activeAbilityContext);
   currentRound = { ...currentRound, opponentCard, ...resolved };
 
@@ -1287,6 +1294,7 @@ function advanceRound() {
     const reward = abilityAdjustedWinReward(MATCH_WIN_REWARD_LOCAL, activeAbilityContext);
     matchSummary = finalizeMatchResult(state, completedRounds, reward);
     applyMatchAbilitySideEffects(state, matchSummary.matchResult, activeAbilityContext);
+    matchSummary.leaguePromotion = advanceLeagueProgress(state);
     currentRound = null;
   } else {
     currentRound = freshRoundState(matchLineup[matchRoundIndex]);

@@ -79,20 +79,21 @@ function stateToPlayerRow(state, name) {
     coins: state.coins,
     league_index: state.leagueIndex,
     owned_cards: state.ownedCards,
-    stats: { ...state.stats, jokers: state.jokers, abilityCharges: state.abilityCharges },
+    stats: { ...state.stats, jokers: state.jokers, abilityCharges: state.abilityCharges, leagueMatchesPlayed: state.leagueMatchesPlayed },
     last_daily_bonus_date: state.lastDailyBonusDate,
     updated_at: new Date().toISOString(),
   };
 }
 
 function playerRowToState(row) {
-  const { jokers, abilityCharges, ...rowStats } = row.stats || {};
+  const { jokers, abilityCharges, leagueMatchesPlayed, ...rowStats } = row.stats || {};
   return {
     coins: row.coins,
     ownedCards: row.owned_cards || {},
     jokers: jokers || [],
     abilityCharges: abilityCharges || {},
     leagueIndex: row.league_index || 0,
+    leagueMatchesPlayed: leagueMatchesPlayed || 0,
     lastDailyBonusDate: row.last_daily_bonus_date,
     stats: { ...createDefaultState().stats, ...rowStats },
   };

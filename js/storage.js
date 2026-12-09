@@ -42,7 +42,8 @@ function createDefaultState() {
     coins: STARTING_COINS,
     ownedCards: {}, // Sammlung startet komplett leer
     jokers: [], // Joker-Instanzen ({ id, category, tier }) - zaehlen nicht zur Mindestsammlungsgroesse
-    leagueIndex: 0,
+    leagueIndex: 0, // Fortschritt auf der Einzelspieler-Liga-Leiter (siehe LEAGUES in quartett.js)
+    leagueMatchesPlayed: 0, // Spiele in der aktuellen Liga-Stufe, bis zum Aufstieg in die naechste
     lastDailyBonusDate: null,
     abilityCharges: {}, // { cardId: Anzahl gekaufter, noch nicht verbrauchter Faehigkeits-Ladungen }
     stats: {
@@ -75,6 +76,7 @@ function loadState() {
     parsed.ownedCards = parsed.ownedCards || {};
     parsed.jokers = parsed.jokers || [];
     parsed.leagueIndex = parsed.leagueIndex || 0;
+    parsed.leagueMatchesPlayed = parsed.leagueMatchesPlayed || 0;
     parsed.abilityCharges = parsed.abilityCharges || {};
     parsed.stats = { ...createDefaultState().stats, ...(parsed.stats || {}) };
     return parsed;
