@@ -68,8 +68,9 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// Joker werden mit in die "stats"-Spalte gepackt (statt einer eigenen
-// Datenbank-Spalte), damit dafuer keine Schema-Aenderung noetig ist.
+// Joker und Faehigkeits-Ladungen werden mit in die "stats"-Spalte gepackt
+// (statt in eigenen Datenbank-Spalten), damit dafuer keine Schema-Aenderung
+// noetig ist.
 function stateToPlayerRow(state, name) {
   return {
     id: accountId,
@@ -78,18 +79,19 @@ function stateToPlayerRow(state, name) {
     coins: state.coins,
     league_index: state.leagueIndex,
     owned_cards: state.ownedCards,
-    stats: { ...state.stats, jokers: state.jokers },
+    stats: { ...state.stats, jokers: state.jokers, abilityCharges: state.abilityCharges },
     last_daily_bonus_date: state.lastDailyBonusDate,
     updated_at: new Date().toISOString(),
   };
 }
 
 function playerRowToState(row) {
-  const { jokers, ...rowStats } = row.stats || {};
+  const { jokers, abilityCharges, ...rowStats } = row.stats || {};
   return {
     coins: row.coins,
     ownedCards: row.owned_cards || {},
     jokers: jokers || [],
+    abilityCharges: abilityCharges || {},
     leagueIndex: row.league_index || 0,
     lastDailyBonusDate: row.last_daily_bonus_date,
     stats: { ...createDefaultState().stats, ...rowStats },
