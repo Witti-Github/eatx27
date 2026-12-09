@@ -95,9 +95,20 @@ function openAd() {
       clearInterval(adTimer);
       adTimer = null;
     }
-    render();
+    // Keine komplette render()-Runde pro Sekunde: die wuerde das iframe neu
+    // einsetzen und das Video jedes Mal neu starten (Flackern, laedt nie zu
+    // Ende). Stattdessen nur den Button direkt im DOM aktualisieren.
+    updateAdButtonInPlace();
   }, 1000);
   render();
+}
+
+function updateAdButtonInPlace() {
+  const btn = document.querySelector('[data-action="close-ad"]');
+  if (!btn) return;
+  const ready = adRemainingSeconds <= 0;
+  btn.disabled = !ready;
+  btn.textContent = ready ? `Fertig (+${AD_REWARD_COINS} \u{1FA99})` : `Noch ${formatAdTime(adRemainingSeconds)}…`;
 }
 
 function closeAd() {
