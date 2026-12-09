@@ -137,7 +137,7 @@ const CARD_DEFINITIONS = [
     id: "klenk",
     name: "Klenk",
     club: "VfB Stuttgart",
-    league: "Vorwerk Liga",
+    league: "Sangria Liga",
     nationFlag: "\u{1F1E9}\u{1F1EA}",
     nationName: "Deutschland",
     image: "images/cards/klenk.webp",
