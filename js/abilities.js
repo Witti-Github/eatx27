@@ -27,7 +27,7 @@ const CARD_ABILITIES = {
   },
   wittbrodt: {
     name: "Fraukologie",
-    description: "Der Fraukologie weiß wie Fraukes ticken; in seiner Runde kann er schnell zur Thermomixqueen Brigitte Nusime werden.",
+    description: "Der Fraukologe weiß wie Fraukes ticken; in seiner Runde kann er schnell zur Thermomixqueen Brigitte Nusime werden.",
   },
   klenk: {
     name: "Tübinger Einfluss",
