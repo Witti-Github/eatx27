@@ -242,13 +242,20 @@ function resolveStatForOnlineRound(statKey) {
 
   if (r.winnerSide === "player") {
     state.stats.roundsWon += 1;
-    r.stage = "my-decision";
   } else if (r.winnerSide === "cpu") {
     state.stats.roundsLost += 1;
-    r.stage = "opponent-decision";
   } else {
     state.stats.roundsDrawn += 1;
+  }
+
+  if (r.winnerSide === "draw") {
     r.stage = "result";
+  } else {
+    // Normalerweise entscheidet die Gewinnerseite - Castelot (Poolbusiness)
+    // kann das umkehren, siehe onlineDecisionMakerIsMe in abilities.js.
+    const iDecide = onlineDecisionMakerIsMe(r.winnerSide, onlineMatch.activeAbilityContext, onlineMatch.opponentAbilityContext);
+    r.decidedByPlayer = iDecide;
+    r.stage = iDecide ? "my-decision" : "opponent-decision";
   }
   saveState(state);
   applyRoundAbilitySideEffects(state, r, onlineMatch.activeAbilityContext);

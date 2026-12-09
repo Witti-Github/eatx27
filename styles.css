@@ -770,11 +770,15 @@ h2 {
 }
 .gambling-tabs {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 12px 0 16px;
 }
 .gambling-tabs .tab {
-  flex: 1;
+  flex: 1 1 calc(50% - 6px);
+  font-size: 13px;
+  padding: 8px 6px;
+  white-space: nowrap;
 }
 .gambling-section {
   display: flex;
@@ -809,6 +813,164 @@ h2 {
 .stake-input {
   margin: 0;
   flex: 1;
+}
+
+.roulette-wheel-wrap {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 4px auto 8px;
+}
+.roulette-wheel {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  border: 6px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+  transition: transform 3.1s cubic-bezier(0.17, 0.85, 0.3, 1);
+}
+.roulette-pointer {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--gold);
+  font-size: 20px;
+  z-index: 2;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+/* ------------------------------------------------------- RUBBELLOSE */
+.scratch-card {
+  position: relative;
+  min-height: 140px;
+  width: 100%;
+  max-width: 280px;
+  margin: 4px auto;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.scratch-card-prize {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(135deg, #1f8a4c, #156636);
+  font-weight: 800;
+}
+.scratch-card-prize .gambling-payout {
+  color: #fff;
+}
+#scratch-canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 140px;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: var(--radius-sm);
+}
+.scratch-hint {
+  text-align: center;
+  margin-top: 6px;
+}
+
+/* ------------------------------------------------------------ BLACKJACK */
+.blackjack-hands {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.blackjack-hand-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.blackjack-cards {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 64px;
+}
+.blackjack-card {
+  width: 42px;
+  height: 60px;
+  border-radius: 6px;
+  background: #fff;
+  color: #1c1c1c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  animation: dealCard 0.25s ease-out;
+}
+.blackjack-card.red-suit {
+  color: #c0392b;
+}
+.blackjack-card.card-back {
+  background: repeating-linear-gradient(45deg, var(--gold), var(--gold) 6px, #7a5c12 6px, #7a5c12 12px);
+}
+@keyframes dealCard {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.blackjack-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------- KLICK-ZUM-AUFKLAPPEN (SAMMLUNG) */
+.card-tile-clickable.has-ability {
+  cursor: pointer;
+}
+.ability-indicator {
+  text-align: center;
+  font-size: 12px;
+  color: var(--gold);
+  margin-top: 4px;
+  opacity: 0.85;
+}
+
+/* ------------------------------------------------------- REAKTIONS-MINIGAME */
+.reaction-game {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+.reaction-buttons {
+  display: flex;
+  gap: 14px;
+}
+.reaction-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: var(--bg-panel-2);
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.15s, background 0.15s;
+}
+.reaction-btn.lit {
+  background: radial-gradient(circle, #ffe38a, #d4a017);
+  box-shadow: 0 0 18px 6px rgba(255, 215, 80, 0.7);
+  transform: scale(1.08);
+}
+.reaction-score {
+  font-size: 15px;
 }
 
 @media (max-width: 480px) {

@@ -13,62 +13,61 @@
 // werden von BEIDEN Seiten unabhaengig, aber nach denselben Regeln berechnet
 // (applyRoundCardAdjustments/applyRoundWinnerOverride) - jede Seite kennt
 // dafuer sowohl ihren EIGENEN als auch den (per Presence synchronisierten)
-// GEGNERISCHEN Aktivierungs-Kontext, siehe online.js. Castelot greift absichtlich
-// NUR im Einzelspieler, da sie die normale "Gewinner entscheidet"-Regel
-// bricht und das im Online-Modus eine neue, fehleranfaellige Absprache
-// zwischen beiden Seiten noetig machen wuerde.
+// GEGNERISCHEN Aktivierungs-Kontext, siehe online.js. Castelot (Decision-Maker-
+// Tausch bei Niederlage) funktioniert ebenfalls online, ueber denselben
+// synchronisierten Kontext (siehe onlineDecisionMakerIsMe in online.js).
 const CARD_ABILITIES = {
   wojcik: {
     name: "Saufgelage",
-    description: "Das ganze Spiel über: jede Runde, in der die Kategorie APR gewählt wird, gewinnst du automatisch.",
+    description: "Wenn Adrian lostrinkt, gibt es kein Halten mehr; du gewinnst automatisch die Kategorie APR, wenn sie gewählt wird.",
   },
   brekle: {
     name: "Thermomixeis",
-    description: "Das ganze Spiel über: jede Runde, in der die Kategorie TMX gewählt wird, gewinnst du automatisch.",
+    description: "Wenn Lea schon kocht, dann aber wohl Thermomixeis; jede Runde, in der die Kategorie TMX gewählt wird, gewinnst du automatisch.",
   },
   wittbrodt: {
     name: "Fraukologie",
-    description: "In Wittbrodts eigener Runde zählen statt seiner eigenen die Werte von Nusime.",
+    description: "Der Fraukologie weiß wie Fraukes ticken; in seiner Runde kann er schnell zur Thermomixqueen Brigitte Nusime werden.",
   },
   klenk: {
     name: "Tübinger Einfluss",
-    description: "In Klenks eigener Runde hat die Gegenseite automatisch einen KAF-Wert von 0.",
+    description: "Jule macht ihre Gegner zu echten Tübingern, statt Kaffee wird Club Mate getrunken; die Gegenseite hat automatisch einen KAF-Wert von 0.",
   },
   schiele: {
     name: "Weihnachtswahnsinn",
-    description: "Gewinnst du das Spiel mit Schiele in der Aufstellung, bekommst du die dreifachen Münzen.",
+    description: "Janina ist verrückt nach Weihnachten; gewinnst du das Spiel mit Schiele in der Aufstellung, gibts als Weihnachtsgeschenk dreifach Münzen.",
   },
   klostereit: {
     name: "Feuerwehr",
-    description: "Gewinnst du eine Runde mit einem eigenen Bronze-Joker und behältst ihn, wird er sofort wieder zum Gold-Joker.",
+    description: "Wenn die Feuerwehr da ist, braucht man sich keine Sorgen machen. Gewinnst du eine Runde mit einem eigenen Bronzejoker und behältst diesen, wird er sofort wieder zum Gold Joker.",
   },
   schranner: {
     name: "Obsession",
-    description: "Verlierst du das Spiel mit Schranner in der Aufstellung, bekommst du automatisch einen Silber-Joker geschenkt.",
+    description: "Martina gibt nie auf. Verlierst du das Spiel mit Schranner in der Aufstellung, bekommst du automatisch einen Silber-Joker geschenkt.",
   },
   castelot: {
     name: "Poolbusiness",
-    description: "Du darfst auch tauschen, wenn du eine Runde verlierst - die Gegenseite entscheidet dann nicht mehr. (Nur im Einzelspieler.)",
+    description: "Benedite macht gute Geschäfte; auch wenn du verlierst, darfst du tauschen, nicht der Gegner.",
   },
   rohde: {
     name: "Werkstattwunder",
-    description: "In Rohdes eigener Runde bekommst du - egal ob Sieg oder Niederlage - einen Klon der gegnerischen Karte, falls sie eine Bronze-Karte ist.",
+    description: "Ganz nach dem Motto \"Uns wurde heute einer ausgegeben. Es wahr schön.\" bekommst du in Rohdes eigener Runde egal ob Sieg oder Niederlage einen Klon der gegnerischen Karte, sofern sie eine Bronze Karte ist.",
   },
   baumann: {
     name: "Heikifizierung",
-    description: "Das ganze Spiel über: deine Bronze-Karten übernehmen die Werte einer zufälligen Silberkarte, Silberkarten die einer zufälligen Goldkarte und Goldkarten die einer zufälligen Elitekarte.",
+    description: "Ob vom Fraukling zur Frauke, oder von der Frauke zur Heike; Kebamix verzaubert Bronze- in Silber, Silber- in Gold und Gold- in Elitekarten.",
   },
   nusime: {
     name: "Königin",
-    description: "Das ganze Spiel über: jede verlorene Runde zählt als Unentschieden statt als Niederlage.",
+    description: "Brigitte gibt einen königlichen Befehl, Ihre Niederlage wird als wohlverdientes Unentschieden gewertet.",
   },
   "bunse-kraemer": {
     name: "Schattenfürstin",
-    description: "Setzt die Gegenseite in Bunse-Krämers eigener Runde einen Joker ein, verliert sie automatisch (der Joker downgradet trotzdem normal).",
+    description: "Elkes dunkle Schattenaura raubt jegliche Freude. setzt die Gegenseite einen Joker ein, verliert sie die Runde (und der Joke downgradet dennoch).",
   },
   althoff: {
     name: "Weltmeisterschaft",
-    description: "Das ganze Spiel über: jeder eigene Sieg in der Kategorie TMX bringt dir einen Gold-Joker ins Deck.",
+    description: "Bei der WM gibt Sabine noch mehr Gas; jeder Sie in der Kategorie TMX bringt dir einen Gold-Joker ins Deck.",
   },
 };
 
@@ -195,4 +194,18 @@ function applyMatchAbilitySideEffects(state, matchResult, myContext) {
     state.jokers.push(createJokerInstance(STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)], "silver"));
     saveState(state);
   }
+}
+
+// Castelot (Poolbusiness) online: normalerweise entscheidet die Gewinnerseite
+// ueber Tausch/Behalten - ausser die VERLIERENDE Seite hat Castelot aktiv,
+// dann entscheidet sie trotz Niederlage selbst. Nur die Faehigkeit der
+// verlierenden Seite zaehlt (die der Gewinnerseite aendert nichts, da sie
+// ohnehin schon entscheidet). Symmetrisch: beide Seiten berechnen dies aus
+// ihrer eigenen Sicht (winnerSide relativ zu sich selbst), kommen aber immer
+// zum selben realen Ergebnis, da myContext/opponentContext auf beiden Seiten
+// jeweils vertauscht sind.
+function onlineDecisionMakerIsMe(winnerSide, myContext, opponentContext) {
+  if (winnerSide === "player") return !opponentContext.active.includes("castelot");
+  if (winnerSide === "cpu") return myContext.active.includes("castelot");
+  return false; // draw - keine Entscheidung noetig
 }
