@@ -1080,16 +1080,18 @@ function renderLeaderboard() {
     <section class="card-panel">
       <h2>Rangliste</h2>
       <table class="leaderboard-table">
-        <thead><tr><th>#</th><th>Name</th><th>S-U-N</th></tr></thead>
+        <thead><tr><th>#</th><th>Name</th><th>Liga</th><th>S-U-N</th></tr></thead>
         <tbody>
           ${leaderboardData
             .map((row, i) => {
               const s = row.stats || {};
               const isMe = row.name === myName;
+              const league = LEAGUES[Math.min(row.league_index || 0, LEAGUES.length - 1)];
               return `
                 <tr class="${isMe ? "me" : ""}">
                   <td>${i + 1}</td>
                   <td>${escapeHtml(row.name)}${(s.currentStreak || 0) >= 3 ? ` <span class="streak-flame">🔥${s.currentStreak}</span>` : ""}</td>
+                  <td>${league.label}</td>
                   <td>${s.matchWins || 0}-${s.matchDraws || 0}-${s.matchLosses || 0}</td>
                 </tr>
               `;
