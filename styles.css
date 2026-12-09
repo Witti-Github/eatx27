@@ -687,6 +687,13 @@ h2 {
   filter: grayscale(1) brightness(0.55);
   opacity: 0.75;
 }
+.card-tile-clickable.not-owned .card-tile-gold,
+.card-tile-clickable.not-owned .card-tile-elite {
+  /* Nicht gesammelte Karten sollen schlicht/ruhig wirken, nicht pulsieren -
+     die Seltenheits-Animation ist nur fuer tatsaechlich besessene Karten. */
+  animation: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
 .card-tile-clickable.not-owned .ability-indicator {
   color: var(--text-muted, #9aa0ac);
   opacity: 0.8;
