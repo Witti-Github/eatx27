@@ -45,10 +45,13 @@ Dann im Browser öffnen: http://localhost:5173
   INS), und er ist beim Ziehen immer ein **Elite-Joker** (100er Wertung) in
   seiner Kategorie, in allen anderen Kategorien 0. Joker zählen einzeln in der
   Sammlung, aber nicht zur Mindestsammlungsgröße, und können nicht verkauft
-  werden. Wird ein Joker in einer Runde eingesetzt und es kommt zum Tausch,
-  wechselt er tatsächlich den Besitz – genau wie eine normale Karte – sinkt
-  dabei aber eine Stufe ab (Elite → Gold → Silber → Bronze, dann bleibt er auf
-  Bronze), bevor er bei der Gegenseite landet.
+  werden. Sobald ein Joker in eine Aufstellung gewählt wird und das Spiel
+  startet, sinkt er sofort eine Stufe ab (Elite → Gold → Silber → Bronze, dann
+  bleibt er auf Bronze) – unabhängig davon, ob die Runde gewonnen/verloren
+  oder am Ende getauscht/behalten wird. Kommt es zu einem Tausch, wechselt er
+  zusätzlich tatsächlich den Besitz – genau wie eine normale Karte – und
+  landet bei der Gegenseite in genau der Stufe, die er durchs Benutzen schon
+  hat.
 - **Quartett-Duell**: Ein Spiel besteht immer aus **3 Runden**:
   1. Vor dem Spiel eine 3er-Aufstellung aus der Sammlung wählen (3 verschiedene
      Karten oder Joker, Auswahlreihenfolge = Rundenreihenfolge).
@@ -97,10 +100,17 @@ Dann im Browser öffnen: http://localhost:5173
   Unentschieden setzt die Serie zurück.
 - **Glücksspiel**: Über die Münzenanzeige oben rechts erreichbar. **Lose**
   kosten 10 Münzen und zahlen zwischen 0 und 1000 Münzen aus (Erwartungswert
-  exakt 10 – meistens wenig, ganz selten viel). **Roulette** (europäisch,
-  0-36) erlaubt Einsätze auf Zahl (36-fach), Farbe oder Gerade/Ungerade
-  (je 2-fach), genau wie beim echten Roulette.
-- **Täglicher Bonus**: einmal pro Kalendertag 100 Münzen geschenkt.
+  exakt 10 – meistens wenig, ganz selten viel), plus 10% Chance auf 1 Gem.
+  **Roulette** (europäisch, 0-36) erlaubt Einsätze auf Zahl (36-fach), Farbe
+  oder Gerade/Ungerade (je 2-fach), genau wie beim echten Roulette.
+  **Blackjack** gegen den Dealer (Blackjack zahlt 3:2). Im **Reaktionsspiel**
+  gibt es pro richtigem Klick 2 Münzen, plus 1 Gem, sobald in einem Durchlauf
+  100 Münzen gesammelt wurden.
+- **Gems**: seltene Zweitwährung, über den eigenen Shop-Button (💎-Anzeige)
+  gegen Münzen eintauschbar (2→100, 5→300, 10→750). Man bekommt sie durch
+  gewonnene Online-Runden (immer 1), zufällig bei Rubbellosen und im
+  Reaktionsspiel (siehe oben).
+- **Täglicher Bonus**: einmal pro Kalendertag 250 Münzen geschenkt.
 - Speicherstand liegt im `localStorage` des Browsers (pro Browserprofil).
 
 ### Preise

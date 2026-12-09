@@ -63,6 +63,20 @@ function removeJokerById(state, jokerId) {
   state.jokers = state.jokers.filter((j) => j.id !== jokerId);
 }
 
+// Sobald ein Joker in einer Aufstellung "benutzt" wird (das Spiel startet),
+// sinkt er sofort eine Stufe ab - unabhaengig davon, ob die Runde spaeter
+// gewonnen/verloren oder getauscht/behalten wird. Wird er danach durch einen
+// Tausch an die Gegenseite abgegeben, landet er dort bereits in dieser
+// abgesunkenen Stufe (siehe applySwapToOwnState - dort wird NICHT nochmal
+// abgestuft).
+function downgradeJokersInLineup(state, lineupIds) {
+  lineupIds.forEach((id) => {
+    if (!isJokerId(id)) return;
+    const joker = findJokerById(state, id);
+    if (joker) joker.tier = JOKER_TIER_DOWNGRADE[joker.tier];
+  });
+}
+
 function isJokerId(id) {
   return typeof id === "string" && id.startsWith("joker_");
 }
@@ -88,10 +102,11 @@ function lineupCandidateItems(state) {
 // Fuehrt EINEN Tausch auf dem eigenen Speicherstand aus: die eigene
 // Runden-Karte (round.cardId) hergeben, die Runden-Karte der Gegenseite
 // (round.opponentCard) dafuer erhalten - gilt gleichermassen fuer normale
-// Karten und Joker. Ein Joker wechselt dabei tatsaechlich den Besitz: er
-// sinkt eine Stufe ab, BEVOR er bei der neuen Seite als frische Joker-Instanz
-// ankommt (er ist dort ein eigenstaendiges Objekt, da Joker-IDs nur lokal
-// existieren und nicht synchronisiert werden).
+// Karten und Joker. Ein Joker wechselt dabei tatsaechlich den Besitz; die
+// Abstufung ist zu diesem Zeitpunkt aber schon passiert (siehe
+// downgradeJokersInLineup, direkt bei Spielbeginn) - hier wird NICHT nochmal
+// abgestuft, der Joker kommt genau in der Stufe an, die round.opponentCard
+// schon traegt.
 function applySwapToOwnState(state, round) {
   if (isJokerId(round.cardId)) {
     removeJokerById(state, round.cardId);
@@ -99,8 +114,7 @@ function applySwapToOwnState(state, round) {
     removeOneCard(state, round.cardId);
   }
   if (round.opponentCard.isJoker) {
-    const downgradedTier = JOKER_TIER_DOWNGRADE[round.opponentCard.tier];
-    state.jokers.push(createJokerInstance(round.opponentCard.category, downgradedTier));
+    state.jokers.push(createJokerInstance(round.opponentCard.category, round.opponentCard.tier));
   } else {
     addCardToCollection(state, round.opponentCard.id);
   }
@@ -120,8 +134,9 @@ function wouldSwapStrandCollection(state, round) {
 }
 
 // Anzeige-Hilfen: beschreiben eine Runden-Karte als Text, egal ob normale
-// Katalogkarte oder Joker. receivedCardLabel zeigt bei einem Joker bewusst
-// die SCHON ABGESUNKENE Stufe, da genau die bei der Gegenseite ankommt.
+// Katalogkarte oder Joker. Ein Joker traegt zu diesem Zeitpunkt schon seine
+// abgesunkene Stufe (siehe downgradeJokersInLineup bei Spielbeginn), deshalb
+// zeigen beide Varianten einfach card.tier direkt an.
 function cardDisplayLabel(card) {
   if (!card) return "?";
   return card.isJoker ? `${JOKER_TIER_LABEL[card.tier]}-Joker (${STAT_LABELS[card.category]})` : card.name;
@@ -130,6 +145,5 @@ function cardDisplayLabel(card) {
 function receivedCardLabel(card) {
   if (!card) return "?";
   if (!card.isJoker) return card.name;
-  const downgradedTier = JOKER_TIER_DOWNGRADE[card.tier];
-  return `${JOKER_TIER_LABEL[downgradedTier]}-Joker (${STAT_LABELS[card.category]})`;
+  return `${JOKER_TIER_LABEL[card.tier]}-Joker (${STAT_LABELS[card.category]})`;
 }

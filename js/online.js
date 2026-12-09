@@ -212,6 +212,11 @@ function beginMatch(matchId, opponentId, myLineup, abilityContext, opponentName)
     })
     .subscribe((status) => {
       if (status === "SUBSCRIBED" && onlineMatch) {
+        // Joker in der Aufstellung sinken jetzt (einmalig) eine Stufe ab -
+        // die Gegenseite bekommt hier schon die abgesunkene Stufe zu sehen,
+        // siehe downgradeJokersInLineup in jokers.js.
+        downgradeJokersInLineup(state, myLineup);
+        saveState(state);
         const cards = myLineup.map((id) => resolveLineupCard(state, id));
         channel.track({ cards, chooserSchedule: onlineMatch.chooserSchedule, abilityContext: onlineMatch.activeAbilityContext });
       }

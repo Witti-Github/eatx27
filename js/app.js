@@ -1374,6 +1374,7 @@ function startMatch() {
   const lineupCards = matchLineup.map((id) => resolveLineupCard(state, id));
   activeAbilityContext = buildAbilityContext(lineupCards, abilitySelection);
   activeAbilityContext.active.forEach((id) => consumeAbilityCharge(state, id));
+  downgradeJokersInLineup(state, matchLineup);
   saveState(state);
   lineupSelection = [];
   abilitySelection = [];
