@@ -143,6 +143,7 @@ function render() {
   }
   appEl.innerHTML = `
     ${renderTopBar()}
+    ${renderOnlineQueueBanner()}
     ${renderNav()}
     <main class="screen">${renderScreen()}</main>
     ${gamblingOpen ? renderGamblingModal() : ""}
@@ -162,6 +163,19 @@ function renderTopBar() {
       <button class="coins coins-clickable" data-action="open-gambling" title="Münzen verzocken">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</button>
       <button class="coins coins-clickable" data-action="open-gem-shop" title="Gem-Shop">💎 <strong>${fmt(state.gems || 0)}</strong></button>
     </header>
+  `;
+}
+
+// Ganz kleiner Hinweis fuer ALLE eingeloggten Personen (nicht nur die, die
+// selbst gerade suchen), wer aktuell in der Online-Warteschlange wartet -
+// siehe onlineSearchingPlayers (ueber den presence-global-Kanal in online.js).
+function renderOnlineQueueBanner() {
+  if (!onlineSearchingPlayers || onlineSearchingPlayers.size === 0) return "";
+  const names = Array.from(onlineSearchingPlayers.values());
+  return `
+    <div class="online-queue-banner">
+      ${names.map((n) => `${escapeHtml(n)} wartet auf ein Online-Spiel`).join(" · ")}
+    </div>
   `;
 }
 

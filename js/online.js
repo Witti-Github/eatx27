@@ -20,14 +20,21 @@ let proposedTo = null;
 let proposeTimer = null;
 
 // ---------------------------------------------------------------------------
-// PRAESENZ ("wer ist gerade online" fuer den gruenen Punkt in der Rangliste)
+// PRAESENZ ("wer ist gerade online" fuer den gruenen Punkt in der Rangliste,
+// und "wer wartet gerade in der Online-Warteschlange" fuer den kleinen
+// Hinweis oben im Header)
 // ---------------------------------------------------------------------------
 // Eigener, dauerhafter Presence-Channel - unabhaengig vom Matchmaking-Kanal
 // (lobby-global), der nur waehrend der aktiven Online-Suche beigetreten wird.
 // Diesem hier tritt man einfach bei, solange man eingeloggt ist, damit die
-// Rangliste jederzeit sehen kann, wer gerade die App offen hat.
+// Rangliste jederzeit sehen kann, wer gerade die App offen hat. Der Payload
+// traegt zusaetzlich ein "searching"-Flag, das waehrend der Online-Suche kurz
+// aktualisiert wird (siehe setPresenceSearching) - so sieht JEDE eingeloggte
+// Person, wer gerade auf ein Online-Spiel wartet, nicht nur Leute, die selbst
+// in der Lobby sind.
 let presenceChannel = null;
 let onlineAccountIds = new Set();
+let onlineSearchingPlayers = new Map(); // accountId -> Anzeigename
 
 function startPresenceHeartbeat() {
   if (presenceChannel) return;
@@ -37,12 +44,26 @@ function startPresenceHeartbeat() {
   presenceChannel = channel;
   channel
     .on("presence", { event: "sync" }, () => {
-      onlineAccountIds = new Set(Object.keys(channel.presenceState()));
+      const presenceState = channel.presenceState();
+      onlineAccountIds = new Set(Object.keys(presenceState));
+      const searching = new Map();
+      Object.entries(presenceState).forEach(([id, entries]) => {
+        const entry = entries[0];
+        if (entry && entry.searching && entry.name) searching.set(id, entry.name);
+      });
+      onlineSearchingPlayers = searching;
       if (typeof render === "function") render();
     })
     .subscribe((status) => {
-      if (status === "SUBSCRIBED") channel.track({ online: true });
+      if (status === "SUBSCRIBED") channel.track({ name: getAccountName(), searching: false });
     });
+}
+
+// Aktualisiert nur das "searching"-Flag im eigenen Praesenz-Eintrag, ohne den
+// Kanal neu zu abonnieren - track() ueberschreibt den bisherigen Payload.
+function setPresenceSearching(isSearching) {
+  if (!presenceChannel) return;
+  presenceChannel.track({ name: getAccountName(), searching: isSearching });
 }
 
 function stopPresenceHeartbeat() {
@@ -51,6 +72,7 @@ function stopPresenceHeartbeat() {
     presenceChannel = null;
   }
   onlineAccountIds = new Set();
+  onlineSearchingPlayers = new Map();
 }
 let searchRetryInterval = null;
 
@@ -66,6 +88,7 @@ function onlineCancelSearch() {
     supabaseClient.removeChannel(lobbyChannel);
     lobbyChannel = null;
   }
+  setPresenceSearching(false);
 }
 
 function onlineLeaveMatch() {
@@ -81,6 +104,7 @@ function onlineSearchForMatch(lineupCardIds, abilityContext, onUpdate) {
   onlineOnUpdate = onUpdate;
   onlineCancelSearch();
   onlineLeaveMatch();
+  setPresenceSearching(true);
 
   const channel = supabaseClient.channel("lobby-global", {
     config: { presence: { key: accountId } },
@@ -138,6 +162,7 @@ function beginMatch(matchId, opponentId, myLineup, abilityContext, opponentName)
     supabaseClient.removeChannel(lobbyChannel);
     lobbyChannel = null;
   }
+  setPresenceSearching(false);
 
   // Wer die "kleinere" ID hat, bestimmt (als Host) EINMALIG den Waehler-Plan
   // fuer alle 3 Runden und verschickt ihn zusammen mit der Aufstellung - beide
