@@ -117,7 +117,7 @@ function renderTopBar() {
   return `
     <header class="topbar">
       <div class="brand">EA TX 27</div>
-      <div class="account-name">👤 ${escapeHtml(name)} <button class="link-btn" data-action="switch-account">wechseln</button></div>
+      <div class="account-name">👤 ${escapeHtml(name)} <button class="link-btn" data-action="switch-account">wechseln</button> <button class="link-btn link-btn-danger" data-action="delete-account">Konto löschen</button></div>
       <button class="coins coins-clickable" data-action="open-gambling" title="Münzen verzocken">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</button>
     </header>
   `;
@@ -224,8 +224,9 @@ function renderAccountGate() {
     <div class="account-gate">
       <section class="card-panel">
         <h2>Willkommen bei EA TX 27!</h2>
-        <p class="muted">Gib deinen Spielernamen ein – er erscheint auf der Rangliste und dein Spielstand wird damit gespeichert. Hast du schon einen Namen (z.B. von einem anderen Gerät), gib ihn einfach erneut ein, um deinen Spielstand zu laden.</p>
+        <p class="muted">Gib deinen Spielernamen und ein Passwort ein – er erscheint auf der Rangliste und dein Spielstand wird damit gespeichert. Hast du schon einen Namen (z.B. von einem anderen Gerät), gib Name und Passwort erneut ein, um deinen Spielstand zu laden.</p>
         <input type="text" id="account-name-input" class="text-input" placeholder="Dein Name" maxlength="20" />
+        <input type="password" id="account-password-input" class="text-input" placeholder="Passwort" maxlength="100" />
         ${accountError ? `<p class="warning">${escapeHtml(accountError)}</p>` : ""}
         <button class="btn btn-primary" data-action="claim-account" ${accountBusy ? "disabled" : ""}>
           ${accountBusy ? "Lade…" : "Loslegen"}
@@ -1223,7 +1224,9 @@ function spinRouletteAction() {
 // ---------------------------------------------------------------- KONTO
 async function claimAccount() {
   const input = document.getElementById("account-name-input");
+  const pwInput = document.getElementById("account-password-input");
   const name = (input.value || "").trim();
+  const password = pwInput.value || "";
   if (!name) {
     accountError = "Bitte einen Namen eingeben.";
     render();
@@ -1234,11 +1237,22 @@ async function claimAccount() {
     render();
     return;
   }
+  if (!password) {
+    accountError = "Bitte ein Passwort eingeben.";
+    render();
+    return;
+  }
   accountBusy = true;
   accountError = "";
   render();
   try {
-    const result = await claimAccountName(name);
+    const result = await claimAccountName(name, password);
+    if (result.wrongPassword) {
+      accountError = "Falsches Passwort für diesen Namen.";
+      accountBusy = false;
+      render();
+      return;
+    }
     if (result.isExisting && result.state) {
       state = result.state;
     } else {
@@ -1253,6 +1267,22 @@ async function claimAccount() {
     accountError = "Verbindung fehlgeschlagen. Prüfe deine Internetverbindung und versuch's nochmal.";
   }
   accountBusy = false;
+  render();
+}
+
+async function deleteOwnAccount() {
+  if (!confirm("Konto wirklich unwiderruflich löschen? Alle Münzen, Karten und dein Fortschritt gehen dabei verloren.")) return;
+  try {
+    await deleteAccountFromCloud();
+  } catch (e) {
+    console.error("Konto konnte nicht gelöscht werden:", e);
+    alert("Konto konnte nicht gelöscht werden - prüfe deine Internetverbindung und versuch's nochmal.");
+    return;
+  }
+  localStorage.removeItem(SAVE_KEY);
+  resetLocalAccountIdentity();
+  accountGateDone = false;
+  accountError = "";
   render();
 }
 
@@ -1393,9 +1423,21 @@ function wireEvents() {
     });
   }
 
+  const accountPasswordInput = appEl.querySelector("#account-password-input");
+  if (accountPasswordInput) {
+    accountPasswordInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") claimAccount();
+    });
+  }
+
   const switchAccountBtn = appEl.querySelector('[data-action="switch-account"]');
   if (switchAccountBtn) {
     switchAccountBtn.addEventListener("click", switchAccount);
+  }
+
+  const deleteAccountBtn = appEl.querySelector('[data-action="delete-account"]');
+  if (deleteAccountBtn) {
+    deleteAccountBtn.addEventListener("click", deleteOwnAccount);
   }
 
   const openGamblingBtn = appEl.querySelector('[data-action="open-gambling"]');
@@ -1439,12 +1481,14 @@ function wireEvents() {
 render();
 
 // Beim Start: falls schon ein Konto existiert, neuesten Cloud-Spielstand
-// holen (falls zwischenzeitlich von einem anderen Geraet gespeichert wurde).
-// Die Datenbank ist die eigentliche Quelle der Wahrheit - existiert der
-// Account dort nicht mehr (z.B. geloescht), gilt er als nicht mehr claimed:
-// zurueck zum Namens-Gate statt den alten lokalen Stand weiter anzuzeigen.
+// holen (falls zwischenzeitlich von einem anderen Geraet gespeichert wurde) -
+// ueber den gespeicherten Passwort-Hash, ohne erneute Eingabe. Die Datenbank
+// ist die eigentliche Quelle der Wahrheit - existiert der Account dort nicht
+// mehr (z.B. geloescht) oder stimmt der Passwort-Hash nicht mehr (z.B. an
+// einem anderen Geraet geaendert), gilt er als nicht mehr claimed: zurueck
+// zum Namens-Gate statt den alten lokalen Stand weiter anzuzeigen.
 if (accountGateDone) {
-  claimAccountName(getAccountName())
+  reauthWithStoredCredential(getAccountName())
     .then((result) => {
       if (result.state) {
         state = result.state;

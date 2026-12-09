@@ -97,6 +97,10 @@ button {
   font-size: 12px;
   padding: 0;
 }
+.link-btn-danger {
+  color: var(--loss);
+  margin-left: 4px;
+}
 
 .account-gate {
   display: flex;

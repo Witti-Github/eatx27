@@ -11,6 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const ACCOUNT_ID_KEY = "eatx27_account_id";
 const ACCOUNT_NAME_KEY = "eatx27_account_name";
+const ACCOUNT_PW_KEY = "eatx27_account_pw_hash";
 
 function getAccountId() {
   let id = localStorage.getItem(ACCOUNT_ID_KEY);
@@ -22,6 +23,7 @@ function getAccountId() {
 }
 
 let accountId = getAccountId();
+let accountPasswordHash = localStorage.getItem(ACCOUNT_PW_KEY) || null;
 
 function getAccountName() {
   return localStorage.getItem(ACCOUNT_NAME_KEY);
@@ -33,14 +35,33 @@ function setAccountIdentity(id, name) {
   localStorage.setItem(ACCOUNT_NAME_KEY, name);
 }
 
+function setAccountCredential(hash) {
+  accountPasswordHash = hash;
+  localStorage.setItem(ACCOUNT_PW_KEY, hash);
+}
+
 // Beim expliziten Kontowechsel eine frische lokale ID vorbereiten, damit ein
 // NEUER Name ein neues Profil anlegt statt das vorherige umzubenennen. Wird
 // der alte Name erneut eingegeben, findet claimAccountName() ihn trotzdem
-// ueber die Namenssuche und laedt wieder das richtige Profil.
+// ueber die Namenssuche und laedt wieder das richtige Profil (nach erneuter
+// Passwort-Eingabe am Namens-Gate).
 function resetLocalAccountIdentity() {
   accountId = crypto.randomUUID ? crypto.randomUUID() : `p_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   localStorage.setItem(ACCOUNT_ID_KEY, accountId);
   localStorage.removeItem(ACCOUNT_NAME_KEY);
+  localStorage.removeItem(ACCOUNT_PW_KEY);
+  accountPasswordHash = null;
+}
+
+// Einfacher, mit dem (kleingeschriebenen) Namen gesalzener SHA-256-Hash -
+// das Passwort selbst wird nie gespeichert oder uebertragen, nur dieser Hash
+// (lokal in localStorage sowie in der Datenbank-Spalte password_hash).
+async function hashCredential(name, password) {
+  const data = new TextEncoder().encode(`${name.toLowerCase()}:${password}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function escapeHtml(str) {
@@ -53,6 +74,7 @@ function stateToPlayerRow(state, name) {
   return {
     id: accountId,
     name,
+    password_hash: accountPasswordHash,
     coins: state.coins,
     league_index: state.leagueIndex,
     owned_cards: state.ownedCards,
@@ -102,17 +124,46 @@ saveState = function (state) {
 };
 
 // Sucht nach einem existierenden Profil mit diesem Namen (z.B. von einem
-// anderen Geraet). Gibt es eins, wird dessen Spielstand geladen. Sonst wird
-// der Name fuer das aktuelle (lokale) Konto reserviert.
-async function claimAccountName(name) {
+// anderen Geraet). Gibt es eins, muss das Passwort uebereinstimmen, dann wird
+// dessen Spielstand geladen. Gibt es den Namen noch nicht, wird er fuer das
+// aktuelle (lokale) Konto reserviert und das Passwort dafuer gesetzt.
+async function claimAccountName(name, password) {
   const { data, error } = await supabaseClient.from("players").select("*").eq("name", name).maybeSingle();
   if (error) throw error;
+  const hash = await hashCredential(name, password);
   if (data) {
+    if (data.password_hash && data.password_hash !== hash) {
+      return { wrongPassword: true };
+    }
     setAccountIdentity(data.id, name);
+    setAccountCredential(hash);
     return { state: playerRowToState(data), isExisting: true };
   }
   setAccountIdentity(accountId, name);
+  setAccountCredential(hash);
   return { state: null, isExisting: false };
+}
+
+// Stiller Cloud-Abgleich beim Start (gleiches Geraet, schon eingeloggt) -
+// nutzt den lokal gespeicherten Passwort-HASH statt einer erneuten Eingabe.
+// Stimmt er nicht mit dem Datenbank-Hash ueberein (z.B. Passwort an anderem
+// Geraet geaendert) oder existiert der Account nicht mehr, zurueck zum Gate.
+async function reauthWithStoredCredential(name) {
+  const { data, error } = await supabaseClient.from("players").select("*").eq("name", name).maybeSingle();
+  if (error) throw error;
+  if (!data) return { state: null };
+  if (data.password_hash && data.password_hash !== accountPasswordHash) {
+    return { state: null, invalidCredential: true };
+  }
+  return { state: playerRowToState(data) };
+}
+
+// Loescht das eigene Konto unwiderruflich aus der Datenbank (Cloud-Zeile) -
+// ruft NICHT resetLocalAccountIdentity auf, das macht die aufrufende Stelle
+// explizit, nachdem auch der lokale Speicherstand entfernt wurde.
+async function deleteAccountFromCloud() {
+  const { error } = await supabaseClient.from("players").delete().eq("id", accountId);
+  if (error) throw error;
 }
 
 // Es gibt keine Ligen mehr - Rangfolge ergibt sich direkt aus den Siegen.
