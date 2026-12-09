@@ -42,35 +42,40 @@ Dann im Browser öffnen: http://localhost:5173
   überspringt direkt zur fertigen Karte.
 - **Joker**: Jedes 10. geöffnete Pack (egal welcher Stufe) bringt statt einer
   Katalogkarte einen Joker – es gibt einen pro Kategorie (TMX/FRK/KHF/KAF/APR/
-  INS). Ein Joker hat in seiner Kategorie IMMER eine feste Wertung je nach
-  Stufe (Elite 100, Gold 90, Silber 80, Bronze 70) und in allen anderen
-  Kategorien 0. Joker zählen einzeln in der Sammlung, aber nicht zur
-  Mindestsammlungsgröße und können nicht verkauft werden. Wird ein Joker in
-  einer Quartett-Runde eingesetzt und es kommt zum Tausch, wechselt er NIE den
-  Besitzer – er sinkt statt dessen automatisch eine Stufe ab (bis Bronze, dann
-  bleibt er auf Bronze); die Gegenseite bekommt dafür nichts.
+  INS), und er ist beim Ziehen immer ein **Elite-Joker** (100er Wertung) in
+  seiner Kategorie, in allen anderen Kategorien 0. Joker zählen einzeln in der
+  Sammlung, aber nicht zur Mindestsammlungsgröße, und können nicht verkauft
+  werden. Wird ein Joker in einer Runde eingesetzt und es kommt zum Tausch,
+  wechselt er tatsächlich den Besitz – genau wie eine normale Karte – sinkt
+  dabei aber eine Stufe ab (Elite → Gold → Silber → Bronze, dann bleibt er auf
+  Bronze), bevor er bei der Gegenseite landet.
 - **Quartett-Duell**: Ein Spiel besteht immer aus **3 Runden**:
   1. Vor dem Spiel eine 3er-Aufstellung aus der Sammlung wählen (3 verschiedene
-     Karten, Auswahlreihenfolge = Rundenreihenfolge).
+     Karten oder Joker, Auswahlreihenfolge = Rundenreihenfolge).
   2. Jede Runde wird zufällig entschieden, wer die Kategorie
      (TMX/FRK/KHF/KAF/APR/INS) wählen darf – mal du, mal die CPU (die die
      Kategorie wählt, in der ihre eigene Karte am stärksten ist). Die
-     Gegnerkarte ist bis zur Auflösung verdeckt.
+     Gegnerkarte ist bis zur Auflösung verdeckt. Zum Wählen gibt es einen
+     **10-Sekunden-Countdown** – läuft die Zeit ab, wird automatisch eine
+     zufällige Kategorie gewählt.
   3. Höherer Wert gewinnt die Runde. Der **Rundensieger** entscheidet: **Tausch**
      (beide Karten wechseln den Besitzer) oder **Behalten** (nichts passiert).
      Verliert der Spieler die Runde, entscheidet die CPU automatisch (sie
      tauscht nur, wenn deine Karte besser ist als ihre eigene) – Tausch ist
      also für die Sammlungsgröße immer neutral, nur welche Karten du hast
-     ändert sich.
+     ändert sich. Ein Tausch, der die eigene Sammlung unter 3 verschiedene
+     Karten/Joker drücken würde, ist gesperrt (Schutz davor, sich festzuspielen).
   4. Gewinnst du das Spiel (mehr Runden als die CPU, z.B. 2:1), gibt es
-     einmalig **+35 Münzen**. Bei Unentschieden oder Niederlage keine Münzen.
+     einmalig **+25 Münzen** im Einzelspieler bzw. **+45 Münzen** online. Bei
+     Unentschieden oder Niederlage keine Münzen.
   5. Es gibt keine Ligen/Ränge: Die Gegnerkarte wird im Einzelspieler-Modus
      nach dem Durchschnitts-OVR deiner eigenen Sammlung gewichtet gezogen –
      je bessere Karten du besitzt, desto stärkere/seltenere Gegner bekommst du.
+     Im Online-Modus kann jede und jeder gegen jeden gematcht werden.
 - **Verkaufen**: Karten können in Bundles von 1/3/5/10 gleichen Karten verkauft
   werden – je mehr auf einmal, desto besser der Preis pro Karte. Die Sammlung
   darf dabei nie unter 3 Karten (gesamt) fallen.
-- **Täglicher Bonus**: einmal pro Kalendertag 50 Münzen geschenkt.
+- **Täglicher Bonus**: einmal pro Kalendertag 100 Münzen geschenkt.
 - Speicherstand liegt im `localStorage` des Browsers (pro Browserprofil).
 
 ### Preise

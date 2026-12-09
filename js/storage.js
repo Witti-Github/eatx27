@@ -4,7 +4,7 @@
 
 const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
-const DAILY_BONUS_AMOUNT = 50;
+const DAILY_BONUS_AMOUNT = 100;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
 const MATCH_WIN_REWARD_LOCAL = 25;
 const MATCH_WIN_REWARD_ONLINE = 45;

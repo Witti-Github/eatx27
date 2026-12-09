@@ -196,9 +196,10 @@ function isMyTurnToChoose(roundIndex) {
 
 function startOnlineRound() {
   const cardId = onlineMatch.myLineup[onlineMatch.roundIndex];
-  const opponentCard = onlineMatch.opponentLineup[onlineMatch.roundIndex]; // bereits aufgeloestes Objekt, siehe sendLineupUntilAcked
+  const card = resolveLineupCard(state, cardId);
+  const opponentCard = onlineMatch.opponentLineup[onlineMatch.roundIndex]; // bereits aufgeloestes Objekt, siehe Presence-Sync in beginMatch
   const amChooser = isMyTurnToChoose(onlineMatch.roundIndex);
-  onlineMatch.currentRound = { cardId, opponentCard, amChooser, stage: amChooser ? "select-stat" : "waiting-stat" };
+  onlineMatch.currentRound = { cardId, card, opponentCard, amChooser, stage: amChooser ? "select-stat" : "waiting-stat" };
   if (amChooser) {
     startStatCountdown(() => submitOnlineStatPick(randomStatKey()));
   } else if (onlineMatch.roundIndex in onlineMatch.pendingStatPicks) {
@@ -231,7 +232,7 @@ function resolveIncomingStatPick(statKey) {
 // "player" = ich, "cpu" = Gegner (Namen aus resolveRoundStat wiederverwendet).
 function resolveStatForOnlineRound(statKey) {
   const r = onlineMatch.currentRound;
-  const myCard = resolveLineupCard(state, r.cardId);
+  const myCard = r.card;
   const opponentCard = r.opponentCard;
   const resolved = resolveRoundStat(myCard, opponentCard, statKey);
   Object.assign(r, resolved);
@@ -260,6 +261,11 @@ function resolveStatForOnlineRound(statKey) {
 function submitOnlineDecision(decision) {
   const r = onlineMatch && onlineMatch.currentRound;
   if (!r || r.stage !== "my-decision") return;
+  // Sicherheitsnetz: eine eigene Tausch-Entscheidung darf die eigene Sammlung
+  // nie unter 3 verschiedene Items druecken (siehe wouldSwapStrandCollection).
+  // Da "keep" symmetrisch auf beiden Seiten nichts veraendert, bleibt das
+  // Spiel dabei konsistent.
+  if (decision === "swap" && wouldSwapStrandCollection(state, r)) decision = "keep";
   matchChannel.send({
     type: "broadcast",
     event: "decision",
@@ -276,22 +282,14 @@ function applyIncomingDecision(decision) {
 
 // Tausch ist immer 1-zu-1: beide Seiten geben ihre Runden-Karte weg und
 // bekommen die des anderen - jede Seite fuehrt das nur auf ihrem eigenen
-// Speicherstand aus, Netto-Kartenzahl bleibt dadurch auf beiden Seiten gleich.
-// Ausnahme: ein Joker wechselt NIE den Besitzer - spielt man selbst einen,
-// sinkt er nur eine Stufe ab (keine Gegenkarte); spielt die Gegenseite einen,
-// bekommt man dafuer nichts (ihr Joker sinkt bei ihr lokal ab).
+// Speicherstand aus (applySwapToOwnState aus jokers.js), Netto-Kartenzahl
+// bleibt dadurch auf beiden Seiten gleich. Gilt auch fuer Joker: sie wechseln
+// jetzt tatsaechlich den Besitz (abgestuft), statt nur lokal abzusinken.
 function applyOnlineDecisionLocally(decision) {
   const r = onlineMatch.currentRound;
   r.decision = decision;
   if (decision === "swap") {
-    if (isJokerId(r.cardId)) {
-      downgradeJoker(state, r.cardId);
-    } else {
-      removeOneCard(state, r.cardId);
-      if (!r.opponentCard.isJoker) {
-        addCardToCollection(state, r.opponentCard.id);
-      }
-    }
+    applySwapToOwnState(state, r);
     if (r.winnerSide === "player") state.stats.cardsWon += 1;
     else state.stats.cardsLost += 1;
     saveState(state);

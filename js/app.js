@@ -410,7 +410,7 @@ function renderLineupPicker() {
 }
 
 function renderRoundStatPicker() {
-  const card = resolveLineupCard(state, currentRound.cardId);
+  const card = currentRound.card;
   return `
     <section class="card-panel">
       <h2>Quartett-Duell</h2>
@@ -437,7 +437,7 @@ function renderRoundStatPicker() {
 }
 
 function renderRoundVs(r) {
-  const playerCard = resolveLineupCard(state, r.cardId);
+  const playerCard = r.card;
   return `
     <div class="duel-vs">
       <div class="duel-side">
@@ -455,13 +455,15 @@ function renderRoundVs(r) {
 
 function renderRoundDecision() {
   const r = currentRound;
+  const swapBlocked = wouldSwapStrandCollection(state, r);
   return `
     <section class="card-panel result-win">
       <h3>Runde ${matchRoundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
       ${renderRoundVs(r)}
       <p class="muted">Du hast die Runde gewonnen. Was möchtest du tun?</p>
+      ${swapBlocked ? '<p class="warning small">Tausch gesperrt – du brauchst mindestens 3 verschiedene Karten/Joker zum Spielen.</p>' : ""}
       <div class="decision-buttons">
-        <button class="btn btn-primary" data-action="round-decision" data-decision="swap">
+        <button class="btn ${swapBlocked ? "btn-disabled" : "btn-primary"}" data-action="round-decision" data-decision="swap" ${swapBlocked ? "disabled" : ""}>
           Gegner-Karte übernehmen (Tausch)
         </button>
         <button class="btn" data-action="round-decision" data-decision="keep">
@@ -490,14 +492,7 @@ function renderRoundResult() {
 function renderSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    const myCard = resolveLineupCard(state, r.cardId);
-    if (myCard.isJoker) {
-      return `<p class="warning">Dein Joker (${STAT_LABELS[myCard.category]}) wurde eingesetzt und ist jetzt ${JOKER_TIER_LABEL[myCard.tier]} – er bleibt aber in deiner Sammlung.</p>`;
-    }
-    if (r.opponentCard.isJoker) {
-      return `<p class="warning">${myCard.name} ist weg – ein Joker wechselt nie den Besitzer, du bekommst also nichts dafür.</p>`;
-    }
-    return `<p class="warning">Tausch! ${myCard.name} ist weg, du bekommst ${r.opponentCard.name} dafür.</p>`;
+    return `<p class="warning">Tausch! ${cardDisplayLabel(r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
   }
   return r.winnerSide === "player"
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
@@ -592,7 +587,7 @@ function renderOnlineVs(r) {
   return `
     <div class="duel-vs">
       <div class="duel-side">
-        ${renderCardTile(resolveLineupCard(state, r.cardId), {})}
+        ${renderCardTile(r.card, {})}
         <div class="duel-value">${r.playerValue}</div>
       </div>
       <div class="duel-vs-label">VS</div>
@@ -610,7 +605,7 @@ function renderOnlineRound() {
   const opponentLabel = onlineMatch.opponentName || "Gegner";
 
   if (r.stage === "select-stat" || r.stage === "waiting-stat") {
-    const card = resolveLineupCard(state, r.cardId);
+    const card = r.card;
     return `
       <section class="card-panel">
         <h2>Online-Spiel gegen ${opponentLabel}</h2>
@@ -643,14 +638,16 @@ function renderOnlineRound() {
   }
 
   if (r.stage === "my-decision") {
+    const swapBlocked = wouldSwapStrandCollection(state, r);
     return `
       <section class="card-panel result-win">
         <p class="muted small">Gegen ${opponentLabel}</p>
         <h3>Runde ${roundIndex + 1} gewonnen! &middot; Kategorie ${STAT_LABELS[r.statKey]}${r.amChooser ? "" : " (vom Gegner gewählt)"}</h3>
         ${renderOnlineVs(r)}
         <p class="muted">Du hast die Runde gewonnen. Was möchtest du tun?</p>
+        ${swapBlocked ? '<p class="warning small">Tausch gesperrt – du brauchst mindestens 3 verschiedene Karten/Joker zum Spielen.</p>' : ""}
         <div class="decision-buttons">
-          <button class="btn btn-primary" data-action="online-decision" data-decision="swap">
+          <button class="btn ${swapBlocked ? "btn-disabled" : "btn-primary"}" data-action="online-decision" data-decision="swap" ${swapBlocked ? "disabled" : ""}>
             Gegner-Karte übernehmen (Tausch)
           </button>
           <button class="btn" data-action="online-decision" data-decision="keep">
@@ -690,14 +687,7 @@ function renderOnlineRound() {
 function renderOnlineSwapOutcomeText(r) {
   if (r.winnerSide === "draw") return '<p class="muted">Niemand gewinnt diese Runde – beide behalten ihre Karte.</p>';
   if (r.decision === "swap") {
-    const myCard = resolveLineupCard(state, r.cardId);
-    if (myCard.isJoker) {
-      return `<p class="warning">Dein Joker (${STAT_LABELS[myCard.category]}) wurde eingesetzt und ist jetzt ${JOKER_TIER_LABEL[myCard.tier]} – er bleibt aber in deiner Sammlung.</p>`;
-    }
-    if (r.opponentCard.isJoker) {
-      return `<p class="warning">${myCard.name} ist weg – ein Joker wechselt nie den Besitzer, du bekommst also nichts dafür.</p>`;
-    }
-    return `<p class="warning">Tausch! ${myCard.name} ist weg, du bekommst ${r.opponentCard.name} dafür.</p>`;
+    return `<p class="warning">Tausch! ${cardDisplayLabel(r.card)} ist weg, du bekommst ${receivedCardLabel(r.opponentCard)} dafür.</p>`;
   }
   return r.winnerSide === "player"
     ? '<p class="muted">Du hast dich entschieden, keine Karte zu tauschen.</p>'
@@ -781,7 +771,7 @@ async function loadLeaderboard() {
 function renderCardTile(card, { badge, count } = {}) {
   const color = rarityColor(card.rarity);
   const visual = card.isJoker
-    ? `<div class="joker-tile-visual">🃏<div class="joker-tile-category">${STAT_LABELS[card.category]}</div></div>`
+    ? `<div class="joker-tile-visual">🃏<div class="joker-tile-category">${STAT_LABELS[card.category]}</div><div class="joker-tile-value">${card.ovr}</div></div>`
     : `<img src="${card.image}" alt="${card.name}" />`;
   return `
     <div class="card-tile" style="--rarity-color:${color}">
@@ -840,24 +830,24 @@ function finishPackOpening() {
 // Wer die Kategorie waehlen darf, wird JEDE Runde neu zufaellig entschieden -
 // mal du, mal die CPU.
 function freshRoundState(cardId) {
+  const card = resolveLineupCard(state, cardId);
   const amChooser = Math.random() < 0.5;
   if (amChooser) {
-    return { cardId, stage: "select-stat", amChooser };
+    return { cardId, card, stage: "select-stat", amChooser };
   }
-  return resolveCpuChosenRound(cardId, amChooser);
+  return resolveCpuChosenRound(cardId, card, amChooser);
 }
 
-function resolveCpuChosenRound(cardId, amChooser) {
-  const playerCard = resolveLineupCard(state, cardId);
+function resolveCpuChosenRound(cardId, card, amChooser) {
   const opponentCard = drawOpponentCard(state);
   const statKey = decideCpuStatPick(opponentCard);
-  const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
-  const round = { cardId, opponentCard, amChooser, statKey, ...resolved };
+  const resolved = resolveRoundStat(card, opponentCard, statKey);
+  const round = { cardId, card, opponentCard, amChooser, statKey, ...resolved };
 
   if (round.winnerSide === "player") {
     round.stage = "player-decision";
   } else {
-    round.decision = round.winnerSide === "cpu" ? decideCpuSwap(playerCard, opponentCard) : null;
+    round.decision = round.winnerSide === "cpu" ? decideCpuSwap(card, opponentCard, state, round) : null;
     applyRoundEffects(state, round);
     round.stage = "result";
   }
@@ -888,7 +878,7 @@ function startMatch() {
 
 function selectRoundStat(statKey) {
   stopStatCountdown();
-  const playerCard = resolveLineupCard(state, currentRound.cardId);
+  const playerCard = currentRound.card;
   const opponentCard = drawOpponentCard(state);
   const resolved = resolveRoundStat(playerCard, opponentCard, statKey);
   currentRound = { ...currentRound, opponentCard, ...resolved };
@@ -896,7 +886,7 @@ function selectRoundStat(statKey) {
   if (currentRound.winnerSide === "player") {
     currentRound.stage = "player-decision";
   } else {
-    currentRound.decision = currentRound.winnerSide === "cpu" ? decideCpuSwap(playerCard, opponentCard) : null;
+    currentRound.decision = currentRound.winnerSide === "cpu" ? decideCpuSwap(playerCard, opponentCard, state, currentRound) : null;
     applyRoundEffects(state, currentRound);
     currentRound.stage = "result";
   }
@@ -904,6 +894,7 @@ function selectRoundStat(statKey) {
 }
 
 function chooseRoundDecision(decision) {
+  if (decision === "swap" && wouldSwapStrandCollection(state, currentRound)) decision = "keep";
   currentRound.decision = decision;
   applyRoundEffects(state, currentRound);
   currentRound.stage = "result";

@@ -54,7 +54,7 @@ function openPack(state, packKey) {
   const pulled = [];
 
   if (packNumber % JOKER_PACK_INTERVAL === 0) {
-    const joker = drawRandomJoker(packTier);
+    const joker = drawRandomJoker();
     state.jokers.push(joker);
     pulled.push({ card: jokerToCardLike(joker), isNew: true, isJoker: true });
   } else {

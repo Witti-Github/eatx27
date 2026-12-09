@@ -434,6 +434,11 @@ h2 {
   font-weight: 700;
   color: var(--rarity-color, var(--gold));
 }
+.joker-tile-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+}
 .tile-badge {
   position: absolute;
   top: 6px;

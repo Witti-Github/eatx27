@@ -3,11 +3,13 @@
 // ============================================================================
 // Jede der 6 Kategorien (TMX/FRK/KHF/KAF/APR/INS) hat einen eigenen Joker.
 // Ein Joker hat in SEINER Kategorie eine feste Wertung je nach Stufe (Elite
-// 100, Gold 90, Silber 80, Bronze 70) und in allen anderen Kategorien 0.
+// 100, Gold 90, Silber 80, Bronze 70) und in allen anderen Kategorien 0. Jeder
+// aus einem Pack gezogene Joker ist IMMER ein Elite-Joker (100er Wertung).
 // Wird ein Joker in einer Runde eingesetzt und die Runde fuehrt zu einem
-// Tausch, geht der Joker NICHT wirklich verloren - er sinkt statt dessen
-// automatisch eine Stufe ab (bis Bronze, dann bleibt er auf Bronze). Joker
-// zaehlen in der Sammlung einzeln, aber NICHT zur Mindestsammlungsgroesse
+// Tausch, wechselt er tatsaechlich den Besitz - genau wie eine normale Karte -
+// sinkt dabei aber eine Stufe ab (bis Bronze, dann bleibt er auf Bronze), bevor
+// er bei der Gegenseite landet (siehe applySwapToOwnState). Joker zaehlen in
+// der Sammlung einzeln, aber NICHT zur Mindestsammlungsgroesse
 // (MIN_COLLECTION_SIZE) - diese betrachtet ohnehin nur state.ownedCards.
 
 const JOKER_TIER_VALUE = { elite: 100, gold: 90, silver: 80, bronze: 70 };
@@ -23,12 +25,10 @@ function createJokerInstance(category, tier) {
   };
 }
 
-// Zieht einen frischen Joker: zufaellige Kategorie, Stufe nach denselben
-// Gewichten wie das geoeffnete Pack.
-function drawRandomJoker(packTier) {
+// Zieht einen frischen Joker: zufaellige Kategorie, immer Stufe Elite.
+function drawRandomJoker() {
   const category = STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)];
-  const tier = pickRarityForPack(packTier);
-  return createJokerInstance(category, tier);
+  return createJokerInstance(category, "elite");
 }
 
 function jokerStats(joker) {
@@ -48,7 +48,7 @@ function jokerToCardLike(joker) {
     isJoker: true,
     category: joker.category,
     tier: joker.tier,
-    name: `Joker · ${STAT_LABELS[joker.category]}`,
+    name: `Joker · ${STAT_LABELS[joker.category]} ${JOKER_TIER_VALUE[joker.tier]}`,
     rarity: joker.tier,
     ovr: JOKER_TIER_VALUE[joker.tier],
     stats: jokerStats(joker),
@@ -61,14 +61,6 @@ function findJokerById(state, jokerId) {
 
 function removeJokerById(state, jokerId) {
   state.jokers = state.jokers.filter((j) => j.id !== jokerId);
-}
-
-// Tausch mit einem Joker: er wird nicht wirklich weggegeben, sondern sinkt
-// eine Stufe ab (Bronze bleibt Bronze).
-function downgradeJoker(state, jokerId) {
-  const joker = findJokerById(state, jokerId);
-  if (!joker) return;
-  joker.tier = JOKER_TIER_DOWNGRADE[joker.tier];
 }
 
 function isJokerId(id) {
@@ -91,4 +83,53 @@ function lineupCandidateItems(state) {
   const cardItems = ownedUniqueCardIds(state).map((id) => CARDS_BY_ID[id]);
   const jokerItems = state.jokers.map(jokerToCardLike);
   return [...cardItems, ...jokerItems].sort((a, b) => b.ovr - a.ovr);
+}
+
+// Fuehrt EINEN Tausch auf dem eigenen Speicherstand aus: die eigene
+// Runden-Karte (round.cardId) hergeben, die Runden-Karte der Gegenseite
+// (round.opponentCard) dafuer erhalten - gilt gleichermassen fuer normale
+// Karten und Joker. Ein Joker wechselt dabei tatsaechlich den Besitz: er
+// sinkt eine Stufe ab, BEVOR er bei der neuen Seite als frische Joker-Instanz
+// ankommt (er ist dort ein eigenstaendiges Objekt, da Joker-IDs nur lokal
+// existieren und nicht synchronisiert werden).
+function applySwapToOwnState(state, round) {
+  if (isJokerId(round.cardId)) {
+    removeJokerById(state, round.cardId);
+  } else {
+    removeOneCard(state, round.cardId);
+  }
+  if (round.opponentCard.isJoker) {
+    const downgradedTier = JOKER_TIER_DOWNGRADE[round.opponentCard.tier];
+    state.jokers.push(createJokerInstance(round.opponentCard.category, downgradedTier));
+  } else {
+    addCardToCollection(state, round.opponentCard.id);
+  }
+}
+
+// Verhindert, dass ein Tausch die eigene Sammlung unter die fuer eine
+// Aufstellung noetigen 3 verschiedenen Items (Karten + Joker) druecken
+// wuerde - sonst koennte man sich durch Pech beim Tauschen "festspielen"
+// (z.B. nur noch 2 verschiedene Bronze-Karten besitzen und nie wieder eine
+// Partie starten koennen, weil dafuer 3 VERSCHIEDENE Items noetig sind).
+// Simuliert den Tausch auf einer Kopie von ownedCards/jokers statt auf dem
+// echten Speicherstand.
+function wouldSwapStrandCollection(state, round) {
+  const simulated = { ownedCards: { ...state.ownedCards }, jokers: state.jokers.map((j) => ({ ...j })) };
+  applySwapToOwnState(simulated, round);
+  return lineupCandidateItems(simulated).length < 3;
+}
+
+// Anzeige-Hilfen: beschreiben eine Runden-Karte als Text, egal ob normale
+// Katalogkarte oder Joker. receivedCardLabel zeigt bei einem Joker bewusst
+// die SCHON ABGESUNKENE Stufe, da genau die bei der Gegenseite ankommt.
+function cardDisplayLabel(card) {
+  if (!card) return "?";
+  return card.isJoker ? `${JOKER_TIER_LABEL[card.tier]}-Joker (${STAT_LABELS[card.category]})` : card.name;
+}
+
+function receivedCardLabel(card) {
+  if (!card) return "?";
+  if (!card.isJoker) return card.name;
+  const downgradedTier = JOKER_TIER_DOWNGRADE[card.tier];
+  return `${JOKER_TIER_LABEL[downgradedTier]}-Joker (${STAT_LABELS[card.category]})`;
 }

@@ -73,8 +73,12 @@ function resolveRoundStat(playerCard, opponentCard, statKey) {
   return { statKey, playerValue, opponentValue, winnerSide };
 }
 
-// Die CPU ist gierig: sie tauscht nur, wenn deine Karte staerker ist als ihre eigene.
-function decideCpuSwap(playerCard, opponentCard) {
+// Die CPU ist gierig: sie tauscht nur, wenn deine Karte staerker ist als ihre
+// eigene - ausser der Tausch wuerde die eigene Sammlung unter 3 verschiedene
+// Items druecken (siehe wouldSwapStrandCollection in jokers.js), dann bleibt
+// die eigene Karte in jedem Fall erhalten.
+function decideCpuSwap(playerCard, opponentCard, state, round) {
+  if (wouldSwapStrandCollection(state, round)) return "keep";
   return playerCard.ovr > opponentCard.ovr ? "swap" : "keep";
 }
 
@@ -91,15 +95,7 @@ function applyRoundEffects(state, round) {
   }
 
   if (round.decision === "swap") {
-    // Ein Joker wechselt nie den Besitzer - er sinkt bei Einsatz nur eine
-    // Stufe ab (Bronze bleibt Bronze). Die CPU hat selbst nie Joker, daher
-    // ist round.opponentCard hier immer eine normale Katalogkarte.
-    if (isJokerId(round.cardId)) {
-      downgradeJoker(state, round.cardId);
-    } else {
-      removeOneCard(state, round.cardId);
-      addCardToCollection(state, round.opponentCard.id);
-    }
+    applySwapToOwnState(state, round);
     if (round.winnerSide === "player") state.stats.cardsWon += 1;
     else state.stats.cardsLost += 1;
   }
