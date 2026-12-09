@@ -1,20 +1,24 @@
 :root {
-  --bg: #0a0e1f;
-  --bg-panel: #141b35;
-  --bg-panel-2: #1b2347;
-  --bg-panel-3: #232c58;
-  --gold: #d9b24c;
-  --gold-bright: #f3cf72;
-  --accent: #6c7bff;
-  --text: #eef1fb;
-  --text-muted: #9aa3c7;
+  /* Schwarz/Grau-Basis mit leuchtendem Weiss als Primaer- und edlem Gold als
+     Sekundaer-/Akzentfarbe - ersetzt das vorherige dunkelblaue Farbschema. */
+  --bg: #08080a;
+  --bg-panel: rgba(28, 28, 32, 0.6);
+  --bg-panel-2: rgba(40, 40, 46, 0.55);
+  --bg-panel-3: rgba(54, 54, 60, 0.55);
+  --gold: #c9a227;
+  --gold-bright: #f0d786;
+  --accent: #ffffff;
+  --accent-glow: rgba(255, 255, 255, 0.55);
+  --text: #f3f3f5;
+  --text-muted: #9a9aa3;
   --win: #3ec27a;
   --draw: #e0c341;
   --loss: #e05858;
   --radius: 16px;
   --radius-sm: 10px;
-  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.45);
+  --glass-blur: blur(18px);
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.6);
 }
 
 * {
@@ -23,7 +27,7 @@
 
 body {
   margin: 0;
-  background: radial-gradient(circle at top, #1c2654 0%, #101631 45%, var(--bg) 100%);
+  background: radial-gradient(circle at top, #232327 0%, #121214 45%, var(--bg) 100%);
   color: var(--text);
   font-family: "Segoe UI", Roboto, Arial, sans-serif;
   min-height: 100vh;
@@ -85,7 +89,7 @@ button {
 .coins-clickable:hover {
   transform: translateY(-1px);
   filter: brightness(1.15);
-  box-shadow: 0 0 0 2px var(--gold-bright), var(--shadow-soft);
+  box-shadow: 0 0 0 2px var(--accent-glow), var(--shadow-soft);
 }
 
 .account-name {
@@ -122,12 +126,74 @@ button {
 .text-input {
   width: 100%;
   background: var(--bg-panel-2);
-  border: 1px solid var(--gold);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--text);
   padding: 12px 14px;
   border-radius: 10px;
   font-size: 15px;
   margin: 12px 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.text-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.suggestion-add-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 16px;
+}
+.suggestion-add-row .text-input {
+  margin: 0;
+}
+.suggestion-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.suggestion-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+}
+.suggestion-position {
+  color: var(--text-muted);
+  min-width: 22px;
+}
+.suggestion-name {
+  flex: 1;
+  font-weight: 600;
+}
+.suggestion-meta {
+  white-space: nowrap;
+}
+.suggestion-rank-buttons {
+  display: flex;
+  gap: 4px;
+}
+.suggestion-rank-btn {
+  padding: 6px 10px;
+  font-size: 16px;
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.suggestion-rank-btn.active {
+  opacity: 1;
+  filter: none;
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 10px rgba(201, 162, 39, 0.5);
 }
 
 .leaderboard-table {
@@ -186,6 +252,8 @@ button {
   flex: 1;
   min-width: 100px;
   background: var(--bg-panel);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid transparent;
   color: var(--text-muted);
   padding: 10px 8px;
@@ -200,15 +268,17 @@ button {
 }
 .tab.active {
   background: linear-gradient(135deg, var(--bg-panel-2), var(--bg-panel-3));
-  border-color: var(--gold);
-  color: var(--gold-bright);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--text);
   font-weight: 600;
-  box-shadow: 0 0 0 1px rgba(217, 178, 76, 0.25), var(--shadow-soft);
+  box-shadow: 0 0 0 1px var(--accent-glow), 0 0 16px var(--accent-glow), var(--shadow-soft);
 }
 
 .card-panel {
   background: linear-gradient(160deg, var(--bg-panel), var(--bg-panel-2));
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius);
   padding: 24px;
   margin-bottom: 20px;
@@ -228,27 +298,31 @@ h2 {
 
 .btn {
   background: var(--bg-panel-2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   color: var(--text);
-  border: 1px solid var(--gold);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   padding: 12px 20px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 15px;
   font-weight: 600;
-  transition: transform 0.12s, filter 0.12s, box-shadow 0.12s;
+  transition: transform 0.12s, filter 0.12s, box-shadow 0.12s, border-color 0.12s;
 }
 .btn:hover:not(:disabled) {
   filter: brightness(1.15);
   transform: translateY(-1px);
-  box-shadow: var(--shadow-soft);
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 14px var(--accent-glow), var(--shadow-soft);
 }
 .btn:active:not(:disabled) {
   transform: translateY(0);
 }
 .btn-primary {
   background: linear-gradient(135deg, var(--gold-bright), #b9872f);
+  border-color: var(--gold-bright);
   color: #1a1304;
-  box-shadow: 0 6px 18px rgba(217, 178, 76, 0.25);
+  box-shadow: 0 6px 18px rgba(201, 162, 39, 0.35);
 }
 .btn-disabled,
 .btn:disabled {
@@ -499,6 +573,36 @@ h2 {
   transform: translateY(-3px) scale(1.02);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 14px var(--rarity-color, var(--gold));
 }
+/* Seltenheit bestimmt die "Epik" der Karte: Bronze bleibt schlicht/unveraendert,
+   Silber bekommt einen minimalen Silberschein, Gold leuchtet stark golden,
+   Elite (lila) strahlt extrem und pulsiert - rein optisch, keine Logik-Aenderung. */
+.card-tile-silver {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(232, 237, 240, 0.4), 0 0 10px rgba(185, 194, 201, 0.35);
+}
+.card-tile-gold {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(255, 241, 189, 0.7), 0 0 16px rgba(249, 211, 104, 0.6), 0 0 32px rgba(249, 211, 104, 0.3);
+  animation: cardGlowGold 3.5s ease-in-out infinite;
+}
+.card-tile-elite {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(230, 200, 255, 0.8), 0 0 20px rgba(183, 120, 255, 0.85), 0 0 40px rgba(183, 120, 255, 0.55), 0 0 64px rgba(123, 47, 247, 0.35);
+  animation: cardGlowElite 1.8s ease-in-out infinite;
+}
+@keyframes cardGlowGold {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(255, 241, 189, 0.7), 0 0 16px rgba(249, 211, 104, 0.6), 0 0 32px rgba(249, 211, 104, 0.3);
+  }
+  50% {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(255, 241, 189, 0.9), 0 0 22px rgba(249, 211, 104, 0.85), 0 0 42px rgba(249, 211, 104, 0.45);
+  }
+}
+@keyframes cardGlowElite {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(230, 200, 255, 0.8), 0 0 20px rgba(183, 120, 255, 0.85), 0 0 40px rgba(183, 120, 255, 0.55), 0 0 64px rgba(123, 47, 247, 0.35);
+  }
+  50% {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(230, 200, 255, 1), 0 0 32px rgba(183, 120, 255, 1), 0 0 60px rgba(183, 120, 255, 0.8), 0 0 90px rgba(123, 47, 247, 0.55);
+  }
+}
 .card-tile img {
   width: 100%;
   display: block;
@@ -703,8 +807,8 @@ h2 {
 .ability-box {
   margin-top: 10px;
   padding: 10px;
-  background: rgba(108, 123, 255, 0.08);
-  border: 1px solid rgba(108, 123, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-sm);
 }
 .ability-name {
@@ -719,17 +823,26 @@ h2 {
 .ability-desc {
   margin: 0 0 8px;
 }
-.btn-ability {
-  width: 100%;
-  font-size: 13px;
-  padding: 8px 10px;
-  border-color: var(--accent);
+.ability-progress-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ability-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--win));
+  transition: width 0.3s ease;
+}
+.ability-progress-label {
+  margin: 4px 0 0;
+  text-align: right;
 }
 .ability-activation-box {
   margin: 16px 0;
   padding: 14px;
-  background: rgba(108, 123, 255, 0.08);
-  border: 1px solid rgba(108, 123, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-sm);
 }
 .ability-activation-box h3 {
@@ -778,8 +891,8 @@ h2 {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(5, 7, 18, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(2, 2, 3, 0.75);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -813,7 +926,9 @@ h2 {
   top: 14px;
   right: 14px;
   background: var(--bg-panel-2);
-  border: 1px solid var(--gold);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: var(--text);
   width: 32px;
   height: 32px;
@@ -821,6 +936,11 @@ h2 {
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.modal-close:hover {
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 12px var(--accent-glow);
 }
 .gambling-tabs {
   display: flex;
@@ -867,6 +987,26 @@ h2 {
   border-color: #6fc8ff;
   color: #6fc8ff;
 }
+.ad-modal-panel {
+  max-width: 560px;
+  width: 100%;
+}
+.ad-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 10px 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #000;
+}
+.ad-video-wrap iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
 .roulette-bet-row {
   display: flex;
   align-items: center;
@@ -874,7 +1014,9 @@ h2 {
 }
 .select-input {
   background: var(--bg-panel-2);
-  border: 1px solid var(--gold);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--text);
   padding: 10px 12px;
   border-radius: var(--radius-sm);

@@ -8,8 +8,15 @@ const DAILY_BONUS_AMOUNT = 250;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
 const MATCH_WIN_REWARD_LOCAL = 45;
 const MATCH_WIN_REWARD_ONLINE = 75;
-const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
-const ABILITY_COST = 50; // Preis, um fuer eine Karte eine Faehigkeits-Ladung zu kaufen
+const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 verschiedene spielbare Items fallen
+
+// Faehigkeiten werden nicht mehr gekauft, sondern pro Karte ueber einen
+// Ladebalken gesammelt: jede Benutzung in einer Aufstellung fuellt ihn ein
+// Stueck, ein Sieg mit der Karte zusaetzlich. Bei ABILITY_PROGRESS_MAX ist er
+// voll und wird automatisch in eine einsatzbereite Ladung umgewandelt.
+const ABILITY_PROGRESS_MAX = 10;
+const ABILITY_PROGRESS_USAGE = { local: 1, online: 2 };
+const ABILITY_PROGRESS_WIN_BONUS = { local: 2, online: 3 };
 
 // Gems: seltene Zweitwaehrung, gegen Muenzen eintauschbar (siehe GEM_EXCHANGES).
 // Quellen: 1 Gem pro gewonnener Online-Runde, zufaellig bei Rubbellosen, und
@@ -56,7 +63,8 @@ function createDefaultState() {
     leagueIndex: 0, // Fortschritt auf der Einzelspieler-Liga-Leiter (siehe LEAGUES in quartett.js)
     leagueMatchesPlayed: 0, // Spiele in der aktuellen Liga-Stufe, bis zum Aufstieg in die naechste
     lastDailyBonusDate: null,
-    abilityCharges: {}, // { cardId: Anzahl gekaufter, noch nicht verbrauchter Faehigkeits-Ladungen }
+    abilityCharges: {}, // { cardId: Anzahl verfuegbarer, noch nicht verbrauchter Faehigkeits-Ladungen }
+    abilityProgress: {}, // { cardId: 0-10, Ladebalken bis zur naechsten Ladung }
     stats: {
       packsOpened: 0,
       matchesPlayed: 0,
@@ -90,6 +98,7 @@ function loadState() {
     parsed.leagueIndex = parsed.leagueIndex || 0;
     parsed.leagueMatchesPlayed = parsed.leagueMatchesPlayed || 0;
     parsed.abilityCharges = parsed.abilityCharges || {};
+    parsed.abilityProgress = parsed.abilityProgress || {};
     parsed.stats = { ...createDefaultState().stats, ...(parsed.stats || {}) };
     return parsed;
   } catch (e) {
@@ -145,26 +154,55 @@ function removeOneCard(state, cardId) {
   }
 }
 
+// Verkauft werden darf nur, wenn danach noch mindestens 3 VERSCHIEDENE
+// spielbare Items (Karten + Joker) uebrig bleiben - nicht nur 3 Karten
+// insgesamt. Sonst koennte ein Verkauf eine ganze Kartenart komplett
+// wegraeumen und die Sammlung unter das Minimum fuer eine Aufstellung
+// druecken, obwohl die Gesamtanzahl noch ausreichend aussah. Simuliert den
+// Verkauf auf einer Kopie von ownedCards, genau wie wouldSwapStrandCollection
+// in jokers.js das fuer Tausche macht.
 function canSellBundle(state, cardId, qty) {
   const owned = state.ownedCards[cardId] || 0;
   if (owned < qty) return false;
-  return totalCardCount(state) - qty >= MIN_COLLECTION_SIZE;
+  const remaining = owned - qty;
+  const simulatedOwnedCards = { ...state.ownedCards };
+  if (remaining <= 0) delete simulatedOwnedCards[cardId];
+  else simulatedOwnedCards[cardId] = remaining;
+  const simulated = { ownedCards: simulatedOwnedCards, jokers: state.jokers };
+  return lineupCandidateItems(simulated).length >= MIN_COLLECTION_SIZE;
 }
 
 function abilityChargeCount(state, cardId) {
   return state.abilityCharges[cardId] || 0;
 }
 
-function canBuyAbility(state, cardId) {
-  return !!CARD_ABILITIES[cardId] && (state.ownedCards[cardId] || 0) > 0 && state.coins >= ABILITY_COST;
+function abilityProgress(state, cardId) {
+  return state.abilityProgress[cardId] || 0;
 }
 
-function buyAbility(state, cardId) {
-  if (!canBuyAbility(state, cardId)) return false;
-  state.coins -= ABILITY_COST;
-  state.abilityCharges[cardId] = abilityChargeCount(state, cardId) + 1;
+// Erhoeht den Ladebalken einer Karte um amount und wandelt ihn bei Erreichen
+// von ABILITY_PROGRESS_MAX automatisch in eine Ladung um (Rest bleibt stehen,
+// falls amount den Balken mehrfach fuellen wuerde).
+function addAbilityProgress(state, cardId, amount) {
+  if (!CARD_ABILITIES[cardId] || amount <= 0) return;
+  let progress = abilityProgress(state, cardId) + amount;
+  while (progress >= ABILITY_PROGRESS_MAX) {
+    progress -= ABILITY_PROGRESS_MAX;
+    state.abilityCharges[cardId] = abilityChargeCount(state, cardId) + 1;
+  }
+  state.abilityProgress[cardId] = progress;
+}
+
+// Wird nach jeder Aufstellungs-Runde mit dieser Karte aufgerufen (Einzel-
+// spieler wie Online), gleich ob gewonnen, verloren oder unentschieden -
+// die Benutzung allein zaehlt schon, ein Sieg gibt zusaetzlich Bonus.
+function registerAbilityCardUsage(state, cardId, won, isOnline) {
+  if (!CARD_ABILITIES[cardId]) return;
+  const mode = isOnline ? "online" : "local";
+  let amount = ABILITY_PROGRESS_USAGE[mode];
+  if (won) amount += ABILITY_PROGRESS_WIN_BONUS[mode];
+  addAbilityProgress(state, cardId, amount);
   saveState(state);
-  return true;
 }
 
 function consumeAbilityCharge(state, cardId) {

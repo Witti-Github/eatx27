@@ -312,6 +312,7 @@ function resolveStatForOnlineRound(statKey) {
   } else {
     state.stats.roundsDrawn += 1;
   }
+  registerAbilityCardUsage(state, r.cardId, r.winnerSide === "player", true);
 
   // Dolic (Helikopter) und Brekle-Olli (Intervention) erzwingen einen Tausch
   // OHNE normale Tausch/Behalten-Entscheidung - beide Seiten berechnen das

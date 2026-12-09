@@ -73,6 +73,49 @@ let lastLotteryResult = null;
 // plus ein Scherz-Echtgeld-Angebot ("Hoff nicht Adrian").
 let gemShopOpen = false;
 let gemJokeOpen = false;
+
+// Werbung ansehen (+40 Muenzen): "Fertig"-Button bleibt gesperrt, bis das
+// Video AD_WAIT_SECONDS lang gelaufen ist - verhindert, dass man die Belohnung
+// sofort nach dem Oeffnen abgreift, ohne das Video zu sehen.
+const AD_REWARD_COINS = 40;
+const AD_WAIT_SECONDS = 135; // 2:15
+const AD_VIDEO_ID = "JgEH0tAc5bA";
+let adOpen = false;
+let adRemainingSeconds = AD_WAIT_SECONDS;
+let adTimer = null;
+
+function openAd() {
+  adOpen = true;
+  adRemainingSeconds = AD_WAIT_SECONDS;
+  clearInterval(adTimer);
+  adTimer = setInterval(() => {
+    adRemainingSeconds -= 1;
+    if (adRemainingSeconds <= 0) {
+      adRemainingSeconds = 0;
+      clearInterval(adTimer);
+      adTimer = null;
+    }
+    render();
+  }, 1000);
+  render();
+}
+
+function closeAd() {
+  if (adRemainingSeconds > 0) return; // vor Ablauf der Wartezeit nicht schliessbar/einloesbar
+  adOpen = false;
+  clearInterval(adTimer);
+  adTimer = null;
+  state.coins += AD_REWARD_COINS;
+  state.stats.coinsEarnedTotal += AD_REWARD_COINS;
+  saveState(state);
+  render();
+}
+
+function formatAdTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 let scratchRevealed = false; // true, sobald das aktuelle Los freigerubbelt/aufgedeckt wurde
 let rouletteBetType = "color"; // number | color | parity
 let rouletteBetValue = "red";
@@ -110,6 +153,12 @@ let accountError = "";
 let leaderboardData = null;
 let leaderboardLoading = false;
 let leaderboardError = "";
+
+// Karten-Vorschlaege + Platz-1/2/3-Abstimmung (siehe js/suggestions.js)
+let suggestionsData = null;
+let suggestionsLoading = false;
+let suggestionsError = "";
+let suggestionNameDraft = "";
 
 // Sammlung einer fremden Person ansehen (ueber das Augen-Icon in der Rangliste)
 let viewingCollectionName = null;
@@ -149,6 +198,7 @@ function render() {
     ${gamblingOpen ? renderGamblingModal() : ""}
     ${gemShopOpen ? renderGemShopModal() : ""}
     ${gemJokeOpen ? renderGemJokeModal() : ""}
+    ${adOpen ? renderAdModal() : ""}
     ${viewingCollectionName ? renderPlayerCollectionModal() : ""}
   `;
   wireEvents();
@@ -200,6 +250,27 @@ function renderGemShopModal() {
         <p class="muted small">Oder kauf dir welche:</p>
         <button class="btn gem-exchange-btn gem-real-money-btn" data-action="buy-gems-real-money">
           10 💎 für 1,99 €
+        </button>
+        <p class="muted small">Oder schau dir eine Werbung an:</p>
+        <button class="btn gem-exchange-btn" data-action="open-ad">
+          📺 Werbung ansehen (+${AD_REWARD_COINS} \u{1FA99})
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderAdModal() {
+  const ready = adRemainingSeconds <= 0;
+  return `
+    <div class="modal-overlay" data-action="${ready ? "close-ad" : ""}">
+      <div class="modal-panel card-panel ad-modal-panel" data-stop-propagation="true">
+        <h2>Werbung</h2>
+        <div class="ad-video-wrap">
+          <iframe src="https://www.youtube.com/embed/${AD_VIDEO_ID}?autoplay=1" title="Werbung" allow="autoplay" allowfullscreen></iframe>
+        </div>
+        <button class="btn btn-primary" data-action="close-ad" ${ready ? "" : "disabled"}>
+          ${ready ? `Fertig (+${AD_REWARD_COINS} \u{1FA99})` : `Noch ${formatAdTime(adRemainingSeconds)}…`}
         </button>
       </div>
     </div>
@@ -551,7 +622,101 @@ function renderDashboard() {
       <div class="stat-box"><div class="stat-value">${s.cardsLost}</div><div class="stat-label">Karten verloren</div></div>
       <div class="stat-box"><div class="stat-value">${fmt(s.coinsEarnedTotal)}</div><div class="stat-label">Münzen verdient (gesamt)</div></div>
     </section>
+    ${renderSuggestionsPanel()}
   `;
+}
+
+// ------------------------------------------------------ KARTEN-VORSCHLAEGE
+function renderSuggestionsPanel() {
+  if (suggestionsData === null && !suggestionsLoading && !suggestionsError) {
+    loadSuggestions();
+  }
+  if (suggestionsLoading) {
+    return `<section class="card-panel"><h2>Karten-Vorschläge 🗳️</h2><p class="muted">Lade Vorschläge…</p></section>`;
+  }
+  if (suggestionsError) {
+    return `
+      <section class="card-panel">
+        <h2>Karten-Vorschläge 🗳️</h2>
+        <p class="warning">${escapeHtml(suggestionsError)}</p>
+        <button class="btn" data-action="reload-suggestions">Erneut versuchen</button>
+      </section>
+    `;
+  }
+  return `
+    <section class="card-panel">
+      <h2>Karten-Vorschläge 🗳️</h2>
+      <p class="muted small">Schlag vor, wer noch als Karte dazukommen soll, und wähle deine persönlichen Plätze 1–3. Aus allen Stimmen ergibt sich die Gesamt-Rangliste (Platz 1 = 3 Punkte, Platz 2 = 2 Punkte, Platz 3 = 1 Punkt).</p>
+      <div class="suggestion-add-row">
+        <input type="text" class="text-input suggestion-input" data-field="suggestion-name" placeholder="Name vorschlagen…" value="${escapeHtml(suggestionNameDraft)}" />
+        <button class="btn btn-primary" data-action="add-suggestion">Vorschlagen</button>
+      </div>
+      ${
+        suggestionsData.length === 0
+          ? `<p class="muted small">Noch keine Vorschläge – sei der/die Erste!</p>`
+          : `<ul class="suggestion-list">
+              ${suggestionsData
+                .map((s, i) => {
+                  const rankButtons = [1, 2, 3]
+                    .map((rank) => {
+                      const isMine = s.myRank === rank;
+                      const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[rank];
+                      return `<button class="btn suggestion-rank-btn ${isMine ? "active" : ""}" data-action="set-suggestion-rank" data-suggestion="${s.id}" data-rank="${rank}" title="${isMine ? "Stimme entfernen" : `Als Platz ${rank} wählen`}">${medal}</button>`;
+                    })
+                    .join("");
+                  return `
+                    <li class="suggestion-row">
+                      <span class="suggestion-position">${i + 1}.</span>
+                      <span class="suggestion-name">${escapeHtml(s.name)}</span>
+                      <span class="muted small suggestion-meta">${s.score} Pkt · ${s.voteCount} Stimme${s.voteCount === 1 ? "" : "n"}</span>
+                      <span class="suggestion-rank-buttons">${rankButtons}</span>
+                    </li>
+                  `;
+                })
+                .join("")}
+            </ul>`
+      }
+      <button class="btn" data-action="reload-suggestions">Aktualisieren</button>
+    </section>
+  `;
+}
+
+async function loadSuggestions() {
+  suggestionsLoading = true;
+  suggestionsError = "";
+  render();
+  try {
+    suggestionsData = await fetchSuggestionsWithVotes();
+  } catch (e) {
+    console.error(e);
+    suggestionsError = "Vorschläge konnten nicht geladen werden. Prüfe deine Internetverbindung.";
+    suggestionsData = null;
+  }
+  suggestionsLoading = false;
+  render();
+}
+
+async function submitSuggestion() {
+  const name = suggestionNameDraft;
+  suggestionNameDraft = "";
+  const result = await addCardSuggestion(name);
+  if (!result.ok) {
+    suggestionsError = "";
+    alert(result.error);
+  }
+  suggestionsData = null;
+  render();
+}
+
+async function toggleSuggestionRank(suggestionId, rank) {
+  try {
+    await setMySuggestionRank(suggestionId, rank);
+  } catch (e) {
+    console.error(e);
+    alert("Stimme konnte nicht gespeichert werden. Prüfe deine Internetverbindung.");
+  }
+  suggestionsData = null;
+  render();
 }
 
 // ------------------------------------------------------------------- PACKS
@@ -749,14 +914,16 @@ function renderAbilityButton(cardId) {
   const def = abilityDef(cardId);
   if (!def) return "";
   const charges = abilityChargeCount(state, cardId);
-  const canBuy = canBuyAbility(state, cardId);
+  const progress = abilityProgress(state, cardId);
+  const pct = Math.round((progress / ABILITY_PROGRESS_MAX) * 100);
   return `
     <div class="ability-box">
       <p class="ability-name">⚡ ${escapeHtml(def.name)}${charges > 0 ? ` <span class="ability-charge">x${charges} bereit</span>` : ""}</p>
       <p class="muted small ability-desc">${escapeHtml(def.description)}</p>
-      <button class="btn btn-ability ${canBuy ? "" : "btn-disabled"}" data-action="buy-ability" data-card="${cardId}" ${canBuy ? "" : "disabled"}>
-        Fähigkeit kaufen (${ABILITY_COST} \u{1FA99})
-      </button>
+      <div class="ability-progress-bar" title="${progress}/${ABILITY_PROGRESS_MAX}">
+        <div class="ability-progress-fill" style="width:${pct}%"></div>
+      </div>
+      <p class="muted small ability-progress-label">${progress}/${ABILITY_PROGRESS_MAX} bis zur nächsten Ladung</p>
     </div>
   `;
 }
@@ -1280,7 +1447,7 @@ function renderCardTile(card, { badge, count } = {}) {
     ? `<div class="joker-tile-visual">🃏<div class="joker-tile-category">${STAT_LABELS[card.category]}</div><div class="joker-tile-value">${card.ovr}</div></div>`
     : `<img src="${card.image}" alt="${card.name}" />`;
   return `
-    <div class="card-tile" style="--rarity-color:${color}">
+    <div class="card-tile card-tile-${card.rarity}" style="--rarity-color:${color}">
       ${visual}
       ${badge ? `<div class="tile-badge">${badge}</div>` : ""}
       ${count ? `<div class="tile-count">x${count}</div>` : ""}
@@ -1349,6 +1516,7 @@ function resolveCpuChosenRound(cardId, card, amChooser) {
   const statKey = decideCpuStatPick(opponentCard);
   const resolved = resolveRoundStat(card, opponentCard, statKey, activeAbilityContext);
   const round = { cardId, card, opponentCard, amChooser, statKey, ...resolved };
+  registerAbilityCardUsage(state, cardId, round.winnerSide === "player", false);
 
   if (round.winnerSide === "player") {
     round.stage = "player-decision";
@@ -1436,6 +1604,7 @@ function selectRoundStat(statKey) {
   const opponentCard = matchOpponentLineup[matchRoundIndex];
   const resolved = resolveRoundStat(playerCard, opponentCard, statKey, activeAbilityContext);
   currentRound = { ...currentRound, opponentCard, ...resolved };
+  registerAbilityCardUsage(state, currentRound.cardId, currentRound.winnerSide === "player", false);
 
   if (currentRound.winnerSide === "player") {
     currentRound.stage = "player-decision";
@@ -1909,12 +2078,6 @@ function wireEvents() {
     el.addEventListener("click", () => toggleAbilityDisplay(el.dataset.card));
   });
 
-  appEl.querySelectorAll('[data-action="buy-ability"]').forEach((el) => {
-    el.addEventListener("click", () => {
-      buyAbility(state, el.dataset.card);
-      render();
-    });
-  });
 
   appEl.querySelectorAll('[data-action="toggle-lineup-card"]').forEach((el) => {
     el.addEventListener("click", () => toggleLineupCard(el.dataset.card));
@@ -2041,6 +2204,38 @@ function wireEvents() {
   appEl.querySelectorAll('[data-action="close-gem-joke"]').forEach((el) => {
     el.addEventListener("click", closeGemJoke);
   });
+
+  const openAdBtn = appEl.querySelector('[data-action="open-ad"]');
+  if (openAdBtn) openAdBtn.addEventListener("click", openAd);
+
+  appEl.querySelectorAll('[data-action="close-ad"]').forEach((el) => {
+    el.addEventListener("click", closeAd);
+  });
+
+  const suggestionInput = appEl.querySelector('[data-field="suggestion-name"]');
+  if (suggestionInput) {
+    suggestionInput.addEventListener("input", (ev) => {
+      suggestionNameDraft = ev.target.value;
+    });
+    suggestionInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") submitSuggestion();
+    });
+  }
+  const addSuggestionBtn = appEl.querySelector('[data-action="add-suggestion"]');
+  if (addSuggestionBtn) addSuggestionBtn.addEventListener("click", submitSuggestion);
+
+  appEl.querySelectorAll('[data-action="set-suggestion-rank"]').forEach((el) => {
+    el.addEventListener("click", () => toggleSuggestionRank(Number(el.dataset.suggestion), Number(el.dataset.rank)));
+  });
+
+  const reloadSuggestionsBtn = appEl.querySelector('[data-action="reload-suggestions"]');
+  if (reloadSuggestionsBtn) {
+    reloadSuggestionsBtn.addEventListener("click", () => {
+      suggestionsData = null;
+      suggestionsError = "";
+      render();
+    });
+  }
   appEl.querySelectorAll('[data-stop-propagation="true"]').forEach((el) => {
     el.addEventListener("click", (ev) => ev.stopPropagation());
   });
