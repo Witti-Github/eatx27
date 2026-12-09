@@ -842,6 +842,23 @@ h2 {
   font-weight: 800;
   margin: 4px 0 0;
 }
+.gem-payout {
+  font-size: 18px;
+  color: #6fc8ff;
+}
+.gem-exchange-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+}
+.gem-exchange-btn {
+  width: 100%;
+}
+.gem-real-money-btn {
+  border-color: #6fc8ff;
+  color: #6fc8ff;
+}
 .roulette-bet-row {
   display: flex;
   align-items: center;

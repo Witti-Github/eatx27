@@ -25,6 +25,8 @@ const LOTTERY_PAYOUT_TABLE = [
   { payout: 1000, weight: 386 },
 ];
 const LOTTERY_WEIGHT_TOTAL = LOTTERY_PAYOUT_TABLE.reduce((sum, e) => sum + e.weight, 0);
+// Zusaetzlich zum Muenzgewinn gibt es bei jedem Los eine kleine Chance auf 1 Gem.
+const LOTTERY_GEM_CHANCE = 0.1;
 
 function canBuyLotteryTicket(state) {
   return state.coins >= LOTTERY_TICKET_COST;
@@ -43,8 +45,10 @@ function buyLotteryTicket(state) {
     }
   }
   if (payout > 0) state.coins += payout;
+  const gemsWon = Math.random() < LOTTERY_GEM_CHANCE ? 1 : 0;
+  if (gemsWon > 0) state.gems = (state.gems || 0) + gemsWon;
   saveState(state);
-  return { payout };
+  return { payout, gemsWon };
 }
 
 const ROULETTE_RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);

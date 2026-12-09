@@ -4,12 +4,22 @@
 
 const SAVE_KEY = "eatx27_save_v3";
 const STARTING_COINS = 300;
-const DAILY_BONUS_AMOUNT = 100;
+const DAILY_BONUS_AMOUNT = 250;
 const PACK_SIZE = 1; // ein Pack enthaelt immer genau eine Karte (grosse Reveal-Animation)
 const MATCH_WIN_REWARD_LOCAL = 45;
 const MATCH_WIN_REWARD_ONLINE = 75;
 const MIN_COLLECTION_SIZE = 3; // Sammlung darf nie unter 3 Karten (gesamt) fallen
 const ABILITY_COST = 50; // Preis, um fuer eine Karte eine Faehigkeits-Ladung zu kaufen
+
+// Gems: seltene Zweitwaehrung, gegen Muenzen eintauschbar (siehe GEM_EXCHANGES).
+// Quellen: 1 Gem pro gewonnener Online-Runde, zufaellig bei Rubbellosen, und
+// 1 Gem im Reaktions-Minigame, sobald in einem Durchlauf 100 Muenzen
+// gesammelt wurden (siehe gambling.js).
+const GEM_EXCHANGES = [
+  { gems: 2, coins: 100 },
+  { gems: 5, coins: 300 },
+  { gems: 10, coins: 750 },
+];
 
 // Vier Pack-Stufen, je teurer desto bessere Ziehungswahrscheinlichkeiten
 // (muessen pro Pack in Summe 1 ergeben).
@@ -40,6 +50,7 @@ function todayStr() {
 function createDefaultState() {
   return {
     coins: STARTING_COINS,
+    gems: 0,
     ownedCards: {}, // Sammlung startet komplett leer
     jokers: [], // Joker-Instanzen ({ id, category, tier }) - zaehlen nicht zur Mindestsammlungsgroesse
     leagueIndex: 0, // Fortschritt auf der Einzelspieler-Liga-Leiter (siehe LEAGUES in quartett.js)
@@ -74,6 +85,7 @@ function loadState() {
   try {
     const parsed = JSON.parse(raw);
     parsed.ownedCards = parsed.ownedCards || {};
+    parsed.gems = parsed.gems || 0;
     parsed.jokers = parsed.jokers || [];
     parsed.leagueIndex = parsed.leagueIndex || 0;
     parsed.leagueMatchesPlayed = parsed.leagueMatchesPlayed || 0;
@@ -160,6 +172,19 @@ function consumeAbilityCharge(state, cardId) {
   if (remaining <= 0) return false;
   if (remaining <= 1) delete state.abilityCharges[cardId];
   else state.abilityCharges[cardId] = remaining - 1;
+  return true;
+}
+
+function canExchangeGems(state, exchange) {
+  return state.gems >= exchange.gems;
+}
+
+function exchangeGemsForCoins(state, exchange) {
+  if (!canExchangeGems(state, exchange)) return false;
+  state.gems -= exchange.gems;
+  state.coins += exchange.coins;
+  state.stats.coinsEarnedTotal += exchange.coins;
+  saveState(state);
   return true;
 }
 

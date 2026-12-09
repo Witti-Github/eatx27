@@ -68,6 +68,11 @@ let onlineStatus = "idle"; // idle | searching
 let gamblingOpen = false;
 let gamblingTab = "lottery"; // lottery | roulette | blackjack | reaction
 let lastLotteryResult = null;
+
+// Gem-Shop: Gems gegen Muenzen eintauschen (siehe GEM_EXCHANGES in storage.js),
+// plus ein Scherz-Echtgeld-Angebot ("Hoff nicht Adrian").
+let gemShopOpen = false;
+let gemJokeOpen = false;
 let scratchRevealed = false; // true, sobald das aktuelle Los freigerubbelt/aufgedeckt wurde
 let rouletteBetType = "color"; // number | color | parity
 let rouletteBetValue = "red";
@@ -83,10 +88,14 @@ let expandedAbilityCardId = null;
 // Reaktionsspiel: drei Buttons, einer leuchtet zufaellig auf, richtiger Klick
 // bringt REACTION_REWARD Muenzen und startet sofort die naechste Runde.
 const REACTION_REWARD = 2;
+// Ab REACTION_GEM_THRESHOLD in einem Durchlauf gesammelten Muenzen gibt es
+// einmalig 1 Gem obendrauf.
+const REACTION_GEM_THRESHOLD = 100;
 let reactionRunning = false;
 let reactionLit = null; // 0 | 1 | 2 | null
 let reactionMessage = "";
 let reactionRoundCoins = 0; // in dieser laufenden Session gewonnene Muenzen
+let reactionGemAwarded = false; // ob das Gem fuer diesen Durchlauf schon vergeben wurde
 let reactionLightTimer = null;
 let reactionTimeoutTimer = null;
 
@@ -137,6 +146,8 @@ function render() {
     ${renderNav()}
     <main class="screen">${renderScreen()}</main>
     ${gamblingOpen ? renderGamblingModal() : ""}
+    ${gemShopOpen ? renderGemShopModal() : ""}
+    ${gemJokeOpen ? renderGemJokeModal() : ""}
     ${viewingCollectionName ? renderPlayerCollectionModal() : ""}
   `;
   wireEvents();
@@ -149,8 +160,75 @@ function renderTopBar() {
       <div class="brand">EA TX 27</div>
       <div class="account-name">👤 ${escapeHtml(name)} <button class="link-btn" data-action="switch-account">wechseln</button> <button class="link-btn link-btn-danger" data-action="delete-account">Konto löschen</button></div>
       <button class="coins coins-clickable" data-action="open-gambling" title="Münzen verzocken">\u{1FA99} <strong>${fmt(state.coins)}</strong> Münzen</button>
+      <button class="coins coins-clickable" data-action="open-gem-shop" title="Gem-Shop">💎 <strong>${fmt(state.gems || 0)}</strong></button>
     </header>
   `;
+}
+
+// ---------------------------------------------------------------- GEM-SHOP
+function renderGemShopModal() {
+  return `
+    <div class="modal-overlay" data-action="close-gem-shop">
+      <div class="modal-panel card-panel" data-stop-propagation="true">
+        <button class="modal-close" data-action="close-gem-shop">&times;</button>
+        <h2>Gem-Shop 💎</h2>
+        <p class="muted">Du hast <strong>${fmt(state.gems || 0)}</strong> 💎.</p>
+        <p class="muted small">Tausche Gems gegen Münzen:</p>
+        <div class="gem-exchange-list">
+          ${GEM_EXCHANGES.map(
+            (ex) => `
+            <button class="btn gem-exchange-btn" data-action="exchange-gems" data-gems="${ex.gems}" data-coins="${ex.coins}" ${state.gems >= ex.gems ? "" : "disabled"}>
+              ${ex.gems} 💎 → ${fmt(ex.coins)} \u{1FA99}
+            </button>
+          `
+          ).join("")}
+        </div>
+        <p class="muted small">Oder kauf dir welche:</p>
+        <button class="btn gem-exchange-btn gem-real-money-btn" data-action="buy-gems-real-money">
+          10 💎 für 1,99 €
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderGemJokeModal() {
+  return `
+    <div class="modal-overlay" data-action="close-gem-joke">
+      <div class="modal-panel card-panel" data-stop-propagation="true">
+        <button class="modal-close" data-action="close-gem-joke">&times;</button>
+        <h2>Hoff nicht Adrian</h2>
+        <button class="btn btn-primary" data-action="close-gem-joke">Ok</button>
+      </div>
+    </div>
+  `;
+}
+
+function openGemShop() {
+  gemShopOpen = true;
+  render();
+}
+
+function closeGemShop() {
+  gemShopOpen = false;
+  render();
+}
+
+function exchangeGemsAction(gems, coins) {
+  const exchange = GEM_EXCHANGES.find((ex) => ex.gems === gems && ex.coins === coins);
+  if (!exchange) return;
+  exchangeGemsForCoins(state, exchange);
+  render();
+}
+
+function openGemJoke() {
+  gemJokeOpen = true;
+  render();
+}
+
+function closeGemJoke() {
+  gemJokeOpen = false;
+  render();
 }
 
 // ---------------------------------------------------------------- GAMBLING
@@ -204,6 +282,7 @@ function renderScratchCard() {
     <div class="scratch-card-prize">
       <p class="muted small">Dein Los:</p>
       <p class="gambling-payout">+${fmt(lastLotteryResult.payout)} \u{1FA99}</p>
+      ${lastLotteryResult.gemsWon > 0 ? `<p class="gambling-payout gem-payout">+${lastLotteryResult.gemsWon} 💎</p>` : ""}
     </div>
   `;
   if (scratchRevealed) {
@@ -1609,6 +1688,7 @@ function newBlackjackAction() {
 function startReactionGame() {
   reactionRunning = true;
   reactionRoundCoins = 0;
+  reactionGemAwarded = false;
   reactionMessage = "Gleich geht's los…";
   scheduleReactionLight();
   render();
@@ -1668,9 +1748,15 @@ function reactionButtonClick(index) {
   }
   clearReactionTimers();
   state.coins += REACTION_REWARD;
-  saveState(state);
   reactionRoundCoins += REACTION_REWARD;
-  reactionMessage = `+${REACTION_REWARD} \u{1FA99}!`;
+  let gemMessage = "";
+  if (!reactionGemAwarded && reactionRoundCoins >= REACTION_GEM_THRESHOLD) {
+    reactionGemAwarded = true;
+    state.gems = (state.gems || 0) + 1;
+    gemMessage = " +1 💎!";
+  }
+  saveState(state);
+  reactionMessage = `+${REACTION_REWARD} \u{1FA99}!${gemMessage}`;
   reactionLit = null;
   scheduleReactionLight();
   render();
@@ -1907,6 +1993,24 @@ function wireEvents() {
 
   appEl.querySelectorAll('[data-action="close-gambling"]').forEach((el) => {
     el.addEventListener("click", closeGambling);
+  });
+
+  const openGemShopBtn = appEl.querySelector('[data-action="open-gem-shop"]');
+  if (openGemShopBtn) openGemShopBtn.addEventListener("click", openGemShop);
+
+  appEl.querySelectorAll('[data-action="close-gem-shop"]').forEach((el) => {
+    el.addEventListener("click", closeGemShop);
+  });
+
+  appEl.querySelectorAll('[data-action="exchange-gems"]').forEach((el) => {
+    el.addEventListener("click", () => exchangeGemsAction(parseInt(el.dataset.gems, 10), parseInt(el.dataset.coins, 10)));
+  });
+
+  const buyGemsRealMoneyBtn = appEl.querySelector('[data-action="buy-gems-real-money"]');
+  if (buyGemsRealMoneyBtn) buyGemsRealMoneyBtn.addEventListener("click", openGemJoke);
+
+  appEl.querySelectorAll('[data-action="close-gem-joke"]').forEach((el) => {
+    el.addEventListener("click", closeGemJoke);
   });
   appEl.querySelectorAll('[data-stop-propagation="true"]').forEach((el) => {
     el.addEventListener("click", (ev) => ev.stopPropagation());

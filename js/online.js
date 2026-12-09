@@ -276,6 +276,7 @@ function resolveStatForOnlineRound(statKey) {
 
   if (r.winnerSide === "player") {
     state.stats.roundsWon += 1;
+    state.gems = (state.gems || 0) + 1; // 1 Gem pro gewonnener Online-Runde
   } else if (r.winnerSide === "cpu") {
     state.stats.roundsLost += 1;
   } else {
