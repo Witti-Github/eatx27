@@ -73,7 +73,7 @@ const CARD_ABILITIES = {
   },
   althoff: {
     name: "Weltmeisterschaft",
-    description: "Bei der WM gibt Sabine noch mehr Gas; jeder Sie in der Kategorie TMX bringt dir einen Gold-Joker ins Deck.",
+    description: "Bei der WM gibt Sabine noch mehr Gas; jeder Sieg in der Kategorie TMX bringt dir einen Gold-Joker ins Deck.",
   },
   grabowski: {
     name: "Brötchen verkaufen",
