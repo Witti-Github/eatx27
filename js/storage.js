@@ -36,10 +36,10 @@ function packTierByKey(key) {
 
 // Verkaufspreise: mehr gleiche Karten auf einmal verkaufen bringt ueberproportional mehr.
 const SELL_BUNDLES = {
-  bronze: { 1: 8, 3: 30, 5: 60, 10: 140 },
-  silver: { 1: 25, 3: 100, 5: 175, 10: 400 },
-  gold: { 1: 90, 3: 300, 5: 550, 10: 1200 },
-  elite: { 1: 300, 3: 1000, 5: 2000, 10: 5000 },
+  bronze: { 1: 16, 3: 60, 5: 120, 10: 280 },
+  silver: { 1: 50, 3: 200, 5: 350, 10: 800 },
+  gold: { 1: 180, 3: 600, 5: 1100, 10: 2400 },
+  elite: { 1: 600, 3: 2000, 5: 4000, 10: 10000 },
 };
 const SELL_BUNDLE_SIZES = [1, 3, 5, 10];
 

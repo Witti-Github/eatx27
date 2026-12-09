@@ -117,10 +117,10 @@ Dann im Browser öffnen: http://localhost:5173
 
 | Seltenheit | 1× | 3× gleiche | 5× gleiche | 10× gleiche |
 | --- | --- | --- | --- | --- |
-| Bronze | 8 | 30 | 60 | 140 |
-| Silber | 25 | 100 | 175 | 400 |
-| Gold | 90 | 300 | 550 | 1200 |
-| Elite | 300 | 1000 | 2000 | 5000 |
+| Bronze | 16 | 60 | 120 | 280 |
+| Silber | 50 | 200 | 350 | 800 |
+| Gold | 180 | 600 | 1100 | 2400 |
+| Elite | 600 | 2000 | 4000 | 10000 |
 
 ## Online-Modus
 
